@@ -75,4 +75,70 @@ final class ReminderCalculator
 
         return $this->compute($dueDate, $dueTime, $dueReminder, $timezone, '21:00');
     }
+
+    /**
+     * Compute remind_at timestamps for a list of {offset, anchor} reminders.
+     *
+     * @param  list<array{offset: string, anchor: string}>  $items
+     * @return list<array{offset: string, anchor: 'start'|'due', remind_at: string|null}>
+     */
+    public function computeAll(
+        array $items,
+        ?string $startDate,
+        ?string $startTime,
+        ?string $dueDate,
+        ?string $dueTime,
+        string $timezone,
+    ): array {
+        $result = [];
+        foreach ($items as $item) {
+            $offset = $item['offset'];
+            if ($offset === '' || $offset === 'none') {
+                continue;
+            }
+            $anchor = $item['anchor'] === 'due' ? 'due' : 'start';
+            $remindAt = $anchor === 'due'
+                ? $this->forDueDate($dueDate, $dueTime, $offset, $timezone)
+                : $this->forDates($startDate, $startTime, $dueDate, $dueTime, $offset, $timezone);
+
+            $result[] = [
+                'offset' => $offset,
+                'anchor' => $anchor,
+                'remind_at' => $remindAt,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Build a normalized reminders list from legacy scalar columns.
+     *
+     * @return list<array{offset: string, anchor: 'start'|'due', remind_at: string|null}>
+     */
+    public function fromLegacy(
+        ?string $reminder,
+        ?string $dueReminder,
+        ?string $startDate,
+        ?string $startTime,
+        ?string $dueDate,
+        ?string $dueTime,
+        string $timezone,
+    ): array {
+        $items = [];
+        if ($reminder !== null && $reminder !== '' && $reminder !== 'none') {
+            $items[] = [
+                'offset' => $reminder,
+                'anchor' => ! empty($startDate) ? 'start' : 'due',
+            ];
+        }
+        if ($dueReminder !== null && $dueReminder !== '' && $dueReminder !== 'none') {
+            $items[] = [
+                'offset' => $dueReminder,
+                'anchor' => 'due',
+            ];
+        }
+
+        return $this->computeAll($items, $startDate, $startTime, $dueDate, $dueTime, $timezone);
+    }
 }

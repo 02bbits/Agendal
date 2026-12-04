@@ -72,8 +72,15 @@ export function normalizePatch(
     next.start_time = null;
     if (!due) {
       next.reminder = "none";
+      if (task.reminders && task.reminders.length > 0) {
+        next.reminders = [];
+      }
       next.repeat = "never";
       next.repeat_rule = null;
+    } else if ("reminders" in next && Array.isArray(next.reminders)) {
+      next.reminders = next.reminders.filter((r) => r.anchor !== "start");
+    } else if (task.reminders?.some((r) => r.anchor === "start")) {
+      next.reminders = task.reminders.filter((r) => r.anchor !== "start");
     }
   }
   if ("due_date" in next && !next.due_date) {
@@ -83,8 +90,15 @@ export function normalizePatch(
     }
     if (!start) {
       next.reminder = "none";
+      if (task.reminders && task.reminders.length > 0) {
+        next.reminders = [];
+      }
       next.repeat = "never";
       next.repeat_rule = null;
+    } else if ("reminders" in next && Array.isArray(next.reminders)) {
+      next.reminders = next.reminders.filter((r) => r.anchor !== "due");
+    } else if (task.reminders?.some((r) => r.anchor === "due")) {
+      next.reminders = task.reminders.filter((r) => r.anchor !== "due");
     }
   }
 
