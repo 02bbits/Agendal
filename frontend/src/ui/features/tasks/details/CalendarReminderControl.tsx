@@ -437,14 +437,14 @@ export function CalendarReminderControl({
           type="button"
           onClick={handleAddNotification}
           aria-label={`+ ${t("task.add_notification")}`}
-          className="flex items-center gap-1 text-footnote font-medium text-ink-secondary hover:text-ink hover:underline cursor-pointer"
+          className="flex items-center gap-1 text-body font-medium text-ink-secondary hover:text-ink hover:underline cursor-pointer"
         >
           <span>+</span>
           <span>{t("task.add_notification")}</span>
         </button>
       )}
       {!hasDates && (
-        <span id={`${id}-add-btn`} className="text-footnote text-ink-secondary">
+        <span id={`${id}-add-btn`} className="text-body text-ink-secondary">
           {t("task.reminder_needs_date")}
         </span>
       )}
