@@ -85,8 +85,27 @@ class ReminderSender
         }
 
         $dueCurrent = $task->getAttribute('due_remind_at');
+        if ($dueCurrent instanceof \DateTimeInterface && $dueCurrent->getTimestamp() === $remindAt->getTimestamp()) {
+            return true;
+        }
 
-        return $dueCurrent instanceof \DateTimeInterface && $dueCurrent->getTimestamp() === $remindAt->getTimestamp();
+        $reminders = $task->reminders;
+        if (is_array($reminders)) {
+            foreach ($reminders as $item) {
+                $itemAt = $item['remind_at'] ?? null;
+                if (is_string($itemAt) && $itemAt !== '') {
+                    try {
+                        if ((new DateTimeImmutable($itemAt))->getTimestamp() === $remindAt->getTimestamp()) {
+                            return true;
+                        }
+                    } catch (\Throwable) {
+                        continue;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

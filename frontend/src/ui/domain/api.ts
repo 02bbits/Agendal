@@ -35,6 +35,7 @@ export type TaskPatch = Partial<
     | "priority"
     | "reminder"
     | "due_reminder"
+    | "reminders"
     | "repeat"
     | "repeat_rule"
     | "notes"

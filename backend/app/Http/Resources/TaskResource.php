@@ -43,6 +43,7 @@ class TaskResource extends JsonResource
             'repeat_anchor' => $this->repeat_anchor ? substr((string) $this->repeat_anchor, 0, 10) : null,
             'reminder' => $this->reminder ?? 'none',
             'due_reminder' => $this->due_reminder ?? 'none',
+            'reminders' => $this->normalizedReminders(),
             'notes' => $this->notes,
             'project_order' => $this->project_order,
             'day_order' => $this->day_order,

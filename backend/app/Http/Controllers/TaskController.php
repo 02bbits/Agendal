@@ -183,14 +183,33 @@ class TaskController extends Controller
         // 6. Reminders
         $reminder = $request->input('reminder', 'none') ?? 'none';
         $remindAt = null;
-        if ($reminder !== 'none') {
-            $remindAt = $reminders->forDates($startDate, $startTimeStr, $dueDate, $dueTimeStr, $reminder, $timezone);
-        }
-
         $dueReminder = $request->input('due_reminder', 'none') ?? 'none';
         $dueRemindAt = null;
-        if ($dueReminder !== 'none' && ! empty($dueDate)) {
-            $dueRemindAt = $reminders->forDueDate($dueDate, $dueTimeStr, $dueReminder, $timezone);
+        $computedReminders = [];
+
+        if ($request->has('reminders')) {
+            /** @var list<array{offset: string, anchor: string}> $rawReminders */
+            $rawReminders = is_array($request->input('reminders')) ? array_values($request->input('reminders')) : [];
+            $computedReminders = $reminders->computeAll($rawReminders, $startDate, $startTimeStr, $dueDate, $dueTimeStr, $timezone);
+            $reminder = 'none';
+            $dueReminder = 'none';
+            foreach ($computedReminders as $item) {
+                if ($item['anchor'] === 'start' && $reminder === 'none') {
+                    $reminder = $item['offset'];
+                    $remindAt = $item['remind_at'];
+                } elseif ($item['anchor'] === 'due' && $dueReminder === 'none') {
+                    $dueReminder = $item['offset'];
+                    $dueRemindAt = $item['remind_at'];
+                }
+            }
+        } else {
+            if ($reminder !== 'none') {
+                $remindAt = $reminders->forDates($startDate, $startTimeStr, $dueDate, $dueTimeStr, $reminder, $timezone);
+            }
+            if ($dueReminder !== 'none' && ! empty($dueDate)) {
+                $dueRemindAt = $reminders->forDueDate($dueDate, $dueTimeStr, $dueReminder, $timezone);
+            }
+            $computedReminders = $reminders->fromLegacy($reminder, $dueReminder, $startDate, $startTimeStr, $dueDate, $dueTimeStr, $timezone);
         }
 
         $user = $request->user();
@@ -207,6 +226,7 @@ class TaskController extends Controller
         $task->priority = $request->input('priority');
         $task->reminder = $reminder;
         $task->due_reminder = $dueReminder;
+        $task->reminders = $computedReminders;
         $task->repeat = $repeat;
         $task->repeat_rule = $request->input('repeat_rule');
         $task->notes = $request->input('notes');

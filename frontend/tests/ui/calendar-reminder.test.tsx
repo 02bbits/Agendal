@@ -95,7 +95,11 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
       .closest("button")!;
     fireEvent.click(addBtn);
 
-    expect(onSave).toHaveBeenCalledWith({ reminder: "10m" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [{ offset: "10m", anchor: "start" }],
+      reminder: "10m",
+      due_reminder: "none",
+    });
   });
 
   it("renders active reminder with stepper, unit selector, preview and remove button", () => {
@@ -122,23 +126,39 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
     // Stepper buttons
     const incBtn = screen.getByRole("button", { name: "Increase" });
     fireEvent.click(incBtn);
-    expect(onSave).toHaveBeenCalledWith({ reminder: "11m" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [{ offset: "11m", anchor: "start" }],
+      reminder: "11m",
+      due_reminder: "none",
+    });
 
     // Change value directly
     fireEvent.change(input, { target: { value: "45" } });
-    expect(onSave).toHaveBeenCalledWith({ reminder: "45m" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [{ offset: "45m", anchor: "start" }],
+      reminder: "45m",
+      due_reminder: "none",
+    });
 
     // Change unit to hours via SelectDropdown
     const unitTrigger = screen.getByRole("button", { name: /minutes/i });
     fireEvent.click(unitTrigger);
     const hoursOption = screen.getByRole("option", { name: /hours/i });
     fireEvent.click(hoursOption);
-    expect(onSave).toHaveBeenCalledWith({ reminder: "45h" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [{ offset: "45h", anchor: "start" }],
+      reminder: "45h",
+      due_reminder: "none",
+    });
 
     // Click remove button
     const removeBtn = screen.getByRole("button", { name: "Remove reminder" });
     fireEvent.click(removeBtn);
-    expect(onSave).toHaveBeenCalledWith({ reminder: "none" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [],
+      reminder: "none",
+      due_reminder: "none",
+    });
   });
 
   it("preserves value and unit when switching anchor between start date and due date", () => {
@@ -165,20 +185,23 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
     const dueOption = screen.getByRole("option", { name: /before due date/i });
     fireEvent.click(dueOption);
 
-    // Transferred to due_reminder with preserved 15 hours, and cleared reminder
+    // Transferred to due anchor with preserved 15 hours
     expect(onSave).toHaveBeenCalledWith({
+      reminders: [{ offset: "15h", anchor: "due" }],
       reminder: "none",
       due_reminder: "15h",
     });
   });
 
-  it("automatically picks start date when adding a notification if due date is already active", () => {
+  it("always defaults newly added notification to start date when start_date exists (even if start reminders already exist)", () => {
     const onSave = vi.fn();
     render(
       <CalendarReminderControl
         task={mockTask({
-          reminder: "none",
-          due_reminder: "15h",
+          reminders: [
+            { offset: "10m", anchor: "start" },
+            { offset: "30m", anchor: "start" },
+          ],
           start_date: "2026-11-24",
           due_date: "2026-11-25",
         })}
@@ -191,17 +214,31 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
       .closest("button")!;
     fireEvent.click(addBtn);
 
-    // Adds start date notification without touching due_reminder
-    expect(onSave).toHaveBeenCalledWith({ reminder: "10m" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [
+        { offset: "10m", anchor: "start" },
+        { offset: "30m", anchor: "start" },
+        { offset: "10m", anchor: "start" },
+      ],
+      reminder: "10m",
+      due_reminder: "none",
+    });
   });
 
-  it("disables anchor dropdowns and hides '+ Add notification' button when both notifications are active", () => {
+  it("allows up to 6 reminders with enabled anchor dropdowns and hides '+ Add notification' at 6", () => {
     const onSave = vi.fn();
+    const sixReminders = [
+      { offset: "5m", anchor: "start" as const },
+      { offset: "10m", anchor: "start" as const },
+      { offset: "30m", anchor: "start" as const },
+      { offset: "1h", anchor: "start" as const },
+      { offset: "2h", anchor: "start" as const },
+      { offset: "1d", anchor: "start" as const },
+    ];
     render(
       <CalendarReminderControl
         task={mockTask({
-          reminder: "10m",
-          due_reminder: "1h",
+          reminders: sixReminders,
           start_date: "2026-11-24",
           due_date: "2026-11-25",
         })}
@@ -209,19 +246,15 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
       />,
     );
 
-    // + Add notification button must be hidden when both are active
+    // + Add notification button must be hidden when 6 reminders are active
     expect(screen.queryByText("+ Add notification")).toBeNull();
 
-    // Both anchor triggers should be disabled
-    const startAnchor = screen.getByRole("button", {
+    // Anchor dropdowns remain enabled when both dates exist
+    const anchorBtns = screen.getAllByRole("button", {
       name: /before start date/i,
     });
-    const dueAnchor = screen.getByRole("button", {
-      name: /before due date/i,
-    });
-
-    expect(startAnchor.hasAttribute("disabled")).toBe(true);
-    expect(dueAnchor.hasAttribute("disabled")).toBe(true);
+    expect(anchorBtns).toHaveLength(6);
+    expect(anchorBtns[0]!.hasAttribute("disabled")).toBe(false);
   });
 
   it("renders disabled dropdown (not plain text) when task only has one date", () => {
@@ -263,13 +296,12 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
     expect(screen.getByText(/20:50/)).toBeDefined();
   });
 
-  it("keeps due date notification in first slot when adding start date notification second", () => {
+  it("keeps reminders in their existing slot order when adding another reminder", () => {
     const onSave = vi.fn();
     const { rerender } = render(
       <CalendarReminderControl
         task={mockTask({
-          reminder: "none",
-          due_reminder: "15m",
+          reminders: [{ offset: "15m", anchor: "due" }],
           start_date: "2026-11-24",
           due_date: "2026-11-25",
         })}
@@ -277,12 +309,14 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
       />,
     );
 
-    // Re-render with both active (simulating user adding the start notification)
+    // Re-render with second reminder added
     rerender(
       <CalendarReminderControl
         task={mockTask({
-          reminder: "10m",
-          due_reminder: "15m",
+          reminders: [
+            { offset: "15m", anchor: "due" },
+            { offset: "10m", anchor: "start" },
+          ],
           start_date: "2026-11-24",
           due_date: "2026-11-25",
         })}
@@ -322,6 +356,13 @@ describe("CalendarReminderControl (Google Calendar style)", () => {
       name: t("common.increase"),
     });
     fireEvent.click(incButtons[0]!);
-    expect(onSave).toHaveBeenCalledWith({ reminder: "1m" });
+    expect(onSave).toHaveBeenCalledWith({
+      reminders: [
+        { offset: "1m", anchor: "start" },
+        { offset: "0m", anchor: "due" },
+      ],
+      reminder: "1m",
+      due_reminder: "0m",
+    });
   });
 });

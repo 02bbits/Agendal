@@ -50,6 +50,9 @@ class StoreTaskRequest extends FormRequest
             'priority' => ['nullable', 'in:low,medium,high'],
             'reminder' => ['nullable', 'string', 'max:16', 'regex:/^(\d+[mhdw]|none)$/'],
             'due_reminder' => ['nullable', 'string', 'max:16', 'regex:/^(\d+[mhdw]|none)$/'],
+            'reminders' => ['nullable', 'array', 'max:6'],
+            'reminders.*.offset' => ['required', 'string', 'max:16', 'regex:/^\d+[mhdw]$/'],
+            'reminders.*.anchor' => ['required', 'in:start,due'],
             'repeat' => ['nullable', 'in:never,daily,weekly,monthly,yearly'],
             'repeat_rule' => ['nullable', 'string', 'max:300'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -115,6 +118,28 @@ class StoreTaskRequest extends FormRequest
 
                 if (! $validator->errors()->has('due_reminder') && empty($startDate) && $reminder !== 'none' && $dueReminder !== 'none') {
                     $validator->errors()->add('due_reminder', 'Cannot set multiple reminders for the due date.');
+                }
+
+                $remindersList = $this->input('reminders');
+                if (! $validator->errors()->has('reminders') && is_array($remindersList) && $remindersList !== []) {
+                    if (empty($startDate) && empty($dueDate) && ! DueDateFallback::needed($dueDateStr, $startDateStr, $repeatStr)) {
+                        $validator->errors()->add('reminders', 'Add a date to set a reminder.');
+                    } else {
+                        foreach ($remindersList as $item) {
+                            if (! is_array($item)) {
+                                continue;
+                            }
+                            $anchor = $item['anchor'] ?? 'start';
+                            if ($anchor === 'start' && empty($startDate)) {
+                                $validator->errors()->add('reminders', 'Add a start date to set a start reminder.');
+                                break;
+                            }
+                            if ($anchor === 'due' && empty($dueDate)) {
+                                $validator->errors()->add('reminders', 'Add a due date to set a due reminder.');
+                                break;
+                            }
+                        }
+                    }
                 }
             },
         ];

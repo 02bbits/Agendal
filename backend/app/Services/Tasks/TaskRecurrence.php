@@ -112,13 +112,32 @@ final class TaskRecurrence
             $copy->due_date = null;
         }
 
+        $copyStartDate = $copy->start_date ? substr((string) $copy->start_date, 0, 10) : null;
+        $copyStartTime = $copy->start_time !== null ? substr((string) $copy->start_time, 0, 5) : null;
+        $copyDueDate = $copy->due_date ? substr((string) $copy->due_date, 0, 10) : null;
+        $copyDueTime = $copy->due_time !== null ? substr((string) $copy->due_time, 0, 5) : null;
+
         $copy->repeat_anchor = $anchor->format('Y-m-d');
         $copy->remind_at = $this->reminders->forDates(
-            $copy->start_date ? substr((string) $copy->start_date, 0, 10) : null,
-            $copy->start_time !== null ? substr((string) $copy->start_time, 0, 5) : null,
-            $copy->due_date ? substr((string) $copy->due_date, 0, 10) : null,
-            $copy->due_time !== null ? substr((string) $copy->due_time, 0, 5) : null,
+            $copyStartDate,
+            $copyStartTime,
+            $copyDueDate,
+            $copyDueTime,
             (string) $copy->reminder,
+            $zone,
+        );
+        $copy->due_remind_at = $this->reminders->forDueDate(
+            $copyDueDate,
+            $copyDueTime,
+            (string) ($copy->due_reminder ?? 'none'),
+            $zone,
+        );
+        $copy->reminders = $this->reminders->computeAll(
+            $task->normalizedReminders(),
+            $copyStartDate,
+            $copyStartTime,
+            $copyDueDate,
+            $copyDueTime,
             $zone,
         );
         $stamp = $this->clock->now();

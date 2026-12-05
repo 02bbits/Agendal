@@ -291,4 +291,28 @@ describe('test push from Settings', function () {
         }
         $this->actingAs($this->user)->postJson('/api/v1/push-subscriptions/test')->assertStatus(429);
     });
+
+    it('claims and sends multiple reminders from the reminders jsonb array', function () {
+        device($this->user, 'https://fcm.googleapis.com/fcm/send/multi');
+
+        $task = Task::forceCreate([
+            'id' => (string) Str::uuid(),
+            'user_id' => $this->user->id,
+            'title' => 'Multi reminder task',
+            'start_date' => '2026-10-26',
+            'start_time' => '09:00',
+            'reminder' => '15m',
+            'remind_at' => '2026-10-26T01:45:00Z',
+            'reminders' => [
+                ['offset' => '15m', 'anchor' => 'start', 'remind_at' => '2026-10-26T01:45:00Z'],
+                ['offset' => '20m', 'anchor' => 'start', 'remind_at' => '2026-10-26T01:40:00Z'],
+            ],
+        ]);
+
+        $claimed = app(DueReminders::class)->claim($this->clock->now(), 100);
+        expect($claimed)->toHaveCount(2);
+
+        app(ReminderSender::class)->send($claimed);
+        expect($this->push->sent)->toHaveCount(2);
+    });
 });
