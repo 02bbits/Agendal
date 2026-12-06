@@ -2,6 +2,10 @@
 
 What changed in the docs, newest first. Each entry names the files and IDs touched; the full text is in git history.
 
+## 2026-12-06
+
+- **Toasts stack like cards.** [UX-04](01-product/ux-standards.md#ux-04): up to three toasts stack with the newest in front and the older ones behind it, smaller, top edge showing; hover or focus opens the stack into a list (newest at the bottom), a tap opens and closes it on a phone; a spring brings each toast in; with reduced motion the list stays open. A countdown bar shows each toast's time left and stops with the pause; a swipe on a phone moves the whole toast and flies it off past 70 px, with the toasts behind moving up in step with the swipe; a pull down past 60 px closes them all and the stack stays down while they fade; a closing toast no longer flashes over the front one.
+
 ## 2026-11-27
 
 - **README: demo trailer and Discord alerts.** [README](../README.md): the demo trailer (`demo/agendal-trailer.mp4`) with a cover image and what it shows; [alerts to the admins on Discord](../README.md#admin-alerts) for slow queries, 5xx errors, failed jobs and scheduled tasks, Server health thresholds and the monitor stopping (Refs #225, #228, #229), with a screenshot of each alert as it arrived (slow query, scheduled task failed, last backup, web app, API down and back, memory over and back); how to set `DISCORD_ALERT_WEBHOOK_FILE`.

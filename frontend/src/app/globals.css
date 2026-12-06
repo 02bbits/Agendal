@@ -544,6 +544,16 @@
   animation: bar-sweep 1.4s ease-in-out infinite;
   pointer-events: none;
 }
+/* UX-04: the bar under a toast, from full to empty while it shows (paused with the toast) */
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @keyframes bar-sweep {
   to {
     transform: translateX(100%);

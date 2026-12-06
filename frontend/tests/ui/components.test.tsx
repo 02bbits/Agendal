@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -350,6 +356,13 @@ describe("Toast", () => {
     );
   }
 
+  /** The text of the toasts still showing; a closing one fades out hidden from everyone (UX-04) */
+  const shown = (role = "status") =>
+    [...screen.getByRole(role).querySelectorAll(".alert")]
+      .filter((alert) => !alert.closest('[aria-hidden="true"]'))
+      .map((alert) => alert.textContent)
+      .join("");
+
   const completed = (onUndo: () => void): ToastData => ({
     id: 1,
     message: "Completed “Read chapter 3”",
@@ -370,7 +383,7 @@ describe("Toast", () => {
     render(<ToastHarness onUndo={onUndo} initial={completed(onUndo)} />);
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledOnce();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(shown()).toBe("");
   });
 
   it("hides after 5 s (UX-04)", () => {
@@ -378,9 +391,9 @@ describe("Toast", () => {
     try {
       render(<ToastHarness onUndo={() => {}} initial={completed(() => {})} />);
       act(() => vi.advanceTimersByTime(4999));
-      expect(screen.getByRole("status").textContent).toContain("Completed");
+      expect(shown()).toContain("Completed");
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByRole("status").textContent).toBe("");
+      expect(shown()).toBe("");
     } finally {
       vi.useRealTimers();
     }
@@ -395,10 +408,10 @@ describe("Toast", () => {
       ).parentElement!;
       fireEvent.mouseEnter(toast);
       act(() => vi.advanceTimersByTime(10_000));
-      expect(screen.getByRole("status").textContent).toContain("Completed");
+      expect(shown()).toContain("Completed");
       fireEvent.mouseLeave(toast);
       act(() => vi.advanceTimersByTime(5000));
-      expect(screen.getByRole("status").textContent).toBe("");
+      expect(shown()).toBe("");
     } finally {
       vi.useRealTimers();
     }
@@ -407,7 +420,7 @@ describe("Toast", () => {
   it("shows one toast at a time; a new one replaces the old", async () => {
     render(<ToastHarness onUndo={() => {}} initial={completed(() => {})} />);
     await userEvent.click(screen.getByRole("button", { name: "Replace" }));
-    const text = screen.getByRole("status").textContent!;
+    const text = shown();
     expect(text).toContain("Deleted “Buy milk”");
     expect(text).not.toContain("Completed");
   });
@@ -430,7 +443,7 @@ describe("Toast", () => {
     );
   });
 
-  it("dismisses on horizontal swipe / drag past threshold", () => {
+  it("dismisses on horizontal swipe / drag past threshold", async () => {
     const onDismiss = vi.fn();
     const { container } = render(
       <Toast
@@ -453,7 +466,8 @@ describe("Toast", () => {
     });
     fireEvent.touchEnd(alert);
 
-    expect(onDismiss).toHaveBeenCalledWith("toast-swipe");
+    // It flies off first, then closes
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledWith("toast-swipe"));
   });
 
   it("close button is hidden on mobile and shown on desktop", () => {
@@ -463,7 +477,7 @@ describe("Toast", () => {
     expect(closeBtn.className).toContain("md:inline-flex");
   });
 
-  it("touch swipe dismisses toast on mobile, but mouse drag does not", () => {
+  it("touch swipe dismisses toast on mobile, but mouse drag does not", async () => {
     const onDismiss = vi.fn();
     render(<Toast toast={completed(() => {})} onDismiss={onDismiss} />);
     const alert = screen.getByRole("status").querySelector(".alert")!;
@@ -478,7 +492,7 @@ describe("Toast", () => {
     fireEvent.touchStart(alert, { touches: [{ clientX: 100 }] });
     fireEvent.touchMove(alert, { touches: [{ clientX: 200 }] });
     fireEvent.touchEnd(alert);
-    expect(onDismiss).toHaveBeenCalledWith(1);
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledWith(1));
   });
   it("centers toast on mobile and aligns left on desktop with bottom offset", () => {
     const { container } = render(
