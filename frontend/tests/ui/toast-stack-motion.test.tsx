@@ -1,5 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastStack, type ToastData } from "../../src/ui";
 import {
   STACK_GAP_PX,
@@ -81,6 +87,64 @@ describe("UX-04: the toast stack", () => {
   it("a single toast never opens, so the next ones arrive stacked", () => {
     render(<ToastStack toasts={[toast(1)]} onDismiss={() => {}} />);
     fireEvent.pointerOver(stack());
+    expect(stack().dataset.expanded).toBe("false");
+  });
+
+  it("stays open while the mouse crosses the gap between two open toasts", () => {
+    render(<ToastStack toasts={[toast(1), toast(2)]} onDismiss={() => {}} />);
+    // The stack itself takes the pointer, so its gaps belong to it
+    expect(stack().className).toContain("pointer-events-auto");
+  });
+});
+
+describe("UX-04: time left and swipe", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const alertOf = (n: number) =>
+    screen.getByText(`Completed “Task ${n}”`).closest(".alert")!;
+
+  it("a pause keeps the time left, so the toast closes when the countdown runs out", () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+    render(<ToastStack toasts={[toast(1)]} onDismiss={onDismiss} />);
+    act(() => vi.advanceTimersByTime(3000));
+    fireEvent.mouseEnter(alertOf(1));
+    act(() => vi.advanceTimersByTime(10_000));
+    fireEvent.mouseLeave(alertOf(1));
+    act(() => vi.advanceTimersByTime(1999));
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDismiss).toHaveBeenCalledWith(1);
+  });
+
+  it("shows a countdown bar that stops while the toast is paused", () => {
+    render(<ToastStack toasts={[toast(1)]} onDismiss={() => {}} />);
+    const bar = screen.getByTestId("toast-countdown");
+    expect(bar.style.animation).toContain("toast-countdown 5000ms linear");
+    expect(bar.style.animationPlayState).toBe("running");
+    fireEvent.mouseEnter(alertOf(1));
+    expect(bar.style.animationPlayState).toBe("paused");
+  });
+
+  it("on a phone a swipe past 70 px closes the toast; a short one springs back", async () => {
+    const onDismiss = vi.fn();
+    render(<ToastStack toasts={[toast(1), toast(2)]} onDismiss={onDismiss} />);
+    // A phone sends pointer and touch events for the same finger; jsdom gives pointers no position
+    const swipe = (el: Element, to: number) => {
+      fireEvent.pointerDown(el, { pointerType: "touch" });
+      fireEvent.touchStart(el, { touches: [{ clientX: 100 }] });
+      fireEvent.touchMove(el, { touches: [{ clientX: to }] });
+      fireEvent.touchEnd(el);
+      fireEvent.pointerUp(el, { pointerType: "touch" });
+      fireEvent.click(el);
+    };
+    swipe(alertOf(2), 140);
+    // A short swipe neither closes it nor counts as a tap on the stack
+    expect(stack().dataset.expanded).toBe("false");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(onDismiss).not.toHaveBeenCalled();
+    swipe(alertOf(2), 220);
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledWith(2));
     expect(stack().dataset.expanded).toBe("false");
   });
 });
