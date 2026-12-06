@@ -217,7 +217,7 @@ function ReminderCard({
           options={unitOptions}
           value={unit}
           onChange={handleUnitChange}
-          className="w-28 sm:w-32 shrink-0"
+          className="flex-1 min-w-0 sm:flex-none sm:w-32"
         />
 
         {/* Anchor selector using system SelectDropdown (always rendered as dropdown, disabled if anchor cannot be changed) */}
