@@ -8,12 +8,14 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastStack, type ToastData } from "../../src/ui";
 import {
+  STACK_FRONT_LAYER,
   STACK_GAP_PX,
   STACK_PEEK_PX,
   STACK_SCALE_STEP,
   stackHeight,
   stackSlot,
 } from "../../src/ui/components/toastStackLayout";
+import { SWIPE_PROGRESS_PX } from "../../src/ui/components/useStackGestures";
 
 const toast = (id: number): ToastData => ({
   id,
@@ -33,14 +35,14 @@ describe("UX-04: the toast stack", () => {
       scale: 1,
       height: 60,
       contentOpacity: 1,
-      zIndex: 3,
+      zIndex: STACK_FRONT_LAYER,
     });
     expect(stackSlot(2, heights, false)).toEqual({
       y: -2 * STACK_PEEK_PX,
       scale: 1 - 2 * STACK_SCALE_STEP,
       height: 60, // the front toast's height, so only the edge shows
       contentOpacity: 0,
-      zIndex: 1,
+      zIndex: STACK_FRONT_LAYER - 2,
     });
     expect(stackHeight(heights, false)).toBe(60 + 2 * STACK_PEEK_PX);
   });
@@ -51,7 +53,7 @@ describe("UX-04: the toast stack", () => {
       scale: 1,
       height: 80,
       contentOpacity: 1,
-      zIndex: 2,
+      zIndex: STACK_FRONT_LAYER - 1,
     });
     expect(stackSlot(2, heights, true).y).toBe(-(60 + 80 + 2 * STACK_GAP_PX));
     expect(stackHeight(heights, true)).toBe(200 + 2 * STACK_GAP_PX);
@@ -165,13 +167,19 @@ describe("UX-04: time left and swipe", () => {
   const textShown = (n: number) =>
     (alertOf(n).parentElement as HTMLElement).style.opacity;
 
-  it("while the front toast is swiped, the next one comes to the front with its text", async () => {
+  it("while the front toast is swiped, the next one moves to the front in step with the swipe", async () => {
     render(<ToastStack toasts={[toast(1), toast(2)]} onDismiss={() => {}} />);
     expect(textShown(1)).toBe("0");
     const touch = finger(alertOf(2));
+    // 60 px of 180: a third of the way, text a third shown
     touch.to(160, 102);
+    // Motion writes styles on the next frame
+    await waitFor(() => expect(Number(textShown(1))).toBeCloseTo(1 / 3, 2));
+    // Nearly gone: all the way
+    touch.to(100 + SWIPE_PROGRESS_PX, 102);
     await waitFor(() => expect(textShown(1)).toBe("1"));
-    // Short of 70 px it goes back, and the next one behind it again
+    // Back to a short swipe on release: everything goes back
+    touch.to(150, 102);
     touch.lift();
     await waitFor(() => expect(textShown(1)).toBe("0"));
   });
