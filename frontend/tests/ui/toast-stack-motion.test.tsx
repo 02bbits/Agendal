@@ -147,4 +147,58 @@ describe("UX-04: time left and swipe", () => {
     await waitFor(() => expect(onDismiss).toHaveBeenCalledWith(2));
     expect(stack().dataset.expanded).toBe("false");
   });
+
+  // A finger on a phone: pointer and touch events for the same touch
+  const finger = (el: Element) => {
+    fireEvent.pointerDown(el, { pointerType: "touch" });
+    fireEvent.touchStart(el, { touches: [{ clientX: 100, clientY: 100 }] });
+    return {
+      to: (x: number, y: number) =>
+        fireEvent.touchMove(el, { touches: [{ clientX: x, clientY: y }] }),
+      lift: () => {
+        fireEvent.touchEnd(el);
+        fireEvent.pointerUp(el, { pointerType: "touch" });
+        fireEvent.click(el);
+      },
+    };
+  };
+  const textShown = (n: number) =>
+    (alertOf(n).parentElement as HTMLElement).style.opacity;
+
+  it("while the front toast is swiped, the next one comes to the front with its text", async () => {
+    render(<ToastStack toasts={[toast(1), toast(2)]} onDismiss={() => {}} />);
+    expect(textShown(1)).toBe("0");
+    const touch = finger(alertOf(2));
+    touch.to(160, 102);
+    await waitFor(() => expect(textShown(1)).toBe("1"));
+    // Short of 70 px it goes back, and the next one behind it again
+    touch.lift();
+    await waitFor(() => expect(textShown(1)).toBe("0"));
+  });
+
+  it("on a phone a pull down past 60 px closes every toast; a short one, or a push up, closes none", async () => {
+    const onDismiss = vi.fn();
+    render(
+      <ToastStack
+        toasts={[toast(1), toast(2), toast(3)]}
+        onDismiss={onDismiss}
+      />,
+    );
+    let touch = finger(alertOf(3));
+    touch.to(102, 140);
+    touch.lift();
+    touch = finger(alertOf(3));
+    touch.to(102, 40);
+    touch.lift();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(onDismiss).not.toHaveBeenCalled();
+    // Neither counts as a tap that opens the stack
+    expect(stack().dataset.expanded).toBe("false");
+
+    touch = finger(alertOf(3));
+    touch.to(104, 200);
+    touch.lift();
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(3));
+    expect(onDismiss.mock.calls.map(([id]) => id).sort()).toEqual([1, 2, 3]);
+  });
 });
