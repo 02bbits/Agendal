@@ -20,6 +20,15 @@ export type Reminder =
   | "1w"
   | (string & {});
 
+export type ReminderAnchor = "start" | "due";
+
+export interface TaskReminder {
+  offset: Reminder;
+  anchor: ReminderAnchor;
+}
+
+export const MAX_REMINDERS = 6;
+
 export const PRIORITIES: readonly Priority[] = ["low", "medium", "high"];
 export const REPEATS: readonly Repeat[] = [
   "never",
@@ -59,6 +68,7 @@ export interface Task {
   repeat_rule?: string | null;
   reminder: Reminder;
   due_reminder?: Reminder | null;
+  reminders?: TaskReminder[];
   notes: string | null;
   /** Manual place in its project and in Inbox No date (#178); null: ordered by rules. */
   project_order?: string | null;

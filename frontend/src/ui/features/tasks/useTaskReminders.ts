@@ -50,86 +50,63 @@ export function useTaskReminders(tasks: readonly Task[]): void {
       for (const task of tasks) {
         if (task.done) continue;
 
-        // 1. Start date reminder
-        if (task.start_date && task.reminder && task.reminder !== "none") {
-          const offset = parseOffsetMinutes(task.reminder);
-          if (offset !== null) {
-            const remindTime = getRemindTimestamp(
-              task.start_date,
-              task.start_time,
-              "09:00",
-              offset,
-            );
-            // Alert if remindTime has passed within the last 2 hours (not ancient)
-            if (
-              remindTime !== null &&
-              currentMs >= remindTime &&
-              currentMs - remindTime < 2 * 60 * 60 * 1000
-            ) {
-              const key = `inapp-rem-${task.id}-start-${task.start_date}-${task.reminder}`;
-              if (!firedRef.current.has(key)) {
-                try {
-                  if (sessionStorage.getItem("agendal.fired." + key)) {
-                    firedRef.current.add(key);
-                  } else {
-                    firedRef.current.add(key);
-                    sessionStorage.setItem("agendal.fired." + key, "1");
-                    addReminderAlert({
-                      id: `task-${task.id}`,
-                      title: task.title,
-                      body: t("task.start_date"),
-                      url: `/tasks/${task.id}`,
-                    });
-                  }
-                } catch {
-                  firedRef.current.add(key);
-                }
-              }
-            }
-          }
-        }
+        const items =
+          task.reminders && task.reminders.length > 0
+            ? task.reminders
+            : [
+                ...(task.reminder && task.reminder !== "none"
+                  ? [
+                      {
+                        offset: task.reminder,
+                        anchor: (task.start_date ? "start" : "due") as
+                          "start" | "due",
+                      },
+                    ]
+                  : []),
+                ...(task.due_reminder && task.due_reminder !== "none"
+                  ? [{ offset: task.due_reminder, anchor: "due" as const }]
+                  : []),
+              ];
 
-        // 2. Due date reminder
-        if (task.due_date) {
-          const dueOffsetStr =
-            task.due_reminder && task.due_reminder !== "none"
-              ? task.due_reminder
-              : !task.start_date && task.reminder !== "none"
-                ? task.reminder
-                : null;
-          if (dueOffsetStr) {
-            const offset = parseOffsetMinutes(dueOffsetStr);
-            if (offset !== null) {
-              const remindTime = getRemindTimestamp(
-                task.due_date,
-                task.due_time,
-                "21:00",
-                offset,
-              );
-              if (
-                remindTime !== null &&
-                currentMs >= remindTime &&
-                currentMs - remindTime < 2 * 60 * 60 * 1000
-              ) {
-                const key = `inapp-rem-${task.id}-due-${task.due_date}-${dueOffsetStr}`;
-                if (!firedRef.current.has(key)) {
-                  try {
-                    if (sessionStorage.getItem("agendal.fired." + key)) {
-                      firedRef.current.add(key);
-                    } else {
-                      firedRef.current.add(key);
-                      sessionStorage.setItem("agendal.fired." + key, "1");
-                      addReminderAlert({
-                        id: `task-${task.id}`,
-                        title: task.title,
-                        body: t("task.due"),
-                        url: `/tasks/${task.id}`,
-                      });
-                    }
-                  } catch {
-                    firedRef.current.add(key);
-                  }
+        for (const item of items) {
+          if (!item.offset || item.offset === "none") continue;
+          const offset = parseOffsetMinutes(item.offset);
+          if (offset === null) continue;
+
+          const isStart = item.anchor === "start" && Boolean(task.start_date);
+          const dateStr = isStart ? task.start_date : task.due_date;
+          if (!dateStr) continue;
+
+          const timeStr = isStart ? task.start_time : task.due_time;
+          const defaultTime = isStart ? "09:00" : "21:00";
+          const remindTime = getRemindTimestamp(
+            dateStr,
+            timeStr,
+            defaultTime,
+            offset,
+          );
+          if (
+            remindTime !== null &&
+            currentMs >= remindTime &&
+            currentMs - remindTime < 2 * 60 * 60 * 1000
+          ) {
+            const key = `inapp-rem-${task.id}-${item.anchor}-${dateStr}-${item.offset}`;
+            if (!firedRef.current.has(key)) {
+              try {
+                if (sessionStorage.getItem("agendal.fired." + key)) {
+                  firedRef.current.add(key);
+                } else {
+                  firedRef.current.add(key);
+                  sessionStorage.setItem("agendal.fired." + key, "1");
+                  addReminderAlert({
+                    id: `task-${task.id}-${item.anchor}-${item.offset}`,
+                    title: task.title,
+                    body: isStart ? t("task.start_date") : t("task.due"),
+                    url: `/tasks/${task.id}`,
+                  });
                 }
+              } catch {
+                firedRef.current.add(key);
               }
             }
           }

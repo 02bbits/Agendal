@@ -374,7 +374,10 @@ describe("Task details fields (T-TK-10)", () => {
     await waitFor(() =>
       expect(patchSpy).toHaveBeenCalledWith(
         expect.any(String),
-        { reminder: "10m" },
+        {
+          reminders: [{ offset: "10m", anchor: "due" }],
+          due_reminder: "10m",
+        },
         expect.any(String),
       ),
     );

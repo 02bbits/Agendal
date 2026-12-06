@@ -63,6 +63,7 @@ class TaskPatcher
         $origDueTime = $task->due_time !== null ? substr((string) $task->due_time, 0, 5) : null;
         $origReminder = $task->reminder ?? 'none';
         $origDueReminder = $task->due_reminder ?? 'none';
+        $origReminders = $task->normalizedReminders();
         $origRepeat = $task->repeat ?? 'never';
         $origRepeatAnchor = $task->repeat_anchor ? substr((string) $task->repeat_anchor, 0, 10) : null;
 
@@ -75,6 +76,7 @@ class TaskPatcher
             'priority' => $task->priority,
             'reminder' => $origReminder,
             'due_reminder' => $origDueReminder,
+            'reminders' => $origReminders,
             'repeat' => $origRepeat,
             'repeat_rule' => $task->repeat_rule,
             'notes' => $task->notes,
@@ -91,6 +93,9 @@ class TaskPatcher
         foreach ($patchData as $field => $value) {
             if (($field === 'reminder' || $field === 'due_reminder') && $value === null) {
                 $value = 'none';
+            }
+            if ($field === 'reminders' && $value === null) {
+                $value = [];
             }
             if ($field === 'repeat' && $value === null) {
                 $value = 'never';
@@ -115,9 +120,21 @@ class TaskPatcher
             $fieldUpdatedAt['due_time'] = $dueDateEffectiveAtIso;
             $merged['due_reminder'] = 'none';
             $fieldUpdatedAt['due_reminder'] = $dueDateEffectiveAtIso;
+            if (is_array($merged['reminders'])) {
+                $beforeCount = count($merged['reminders']);
+                $merged['reminders'] = array_values(array_filter(
+                    $merged['reminders'],
+                    static fn (array $r): bool => ($r['anchor'] ?? 'start') !== 'due',
+                ));
+                if (count($merged['reminders']) !== $beforeCount) {
+                    $fieldUpdatedAt['reminders'] = $dueDateEffectiveAtIso;
+                }
+            }
             if (empty($merged['start_date'])) {
                 $merged['reminder'] = 'none';
                 $fieldUpdatedAt['reminder'] = $dueDateEffectiveAtIso;
+                $merged['reminders'] = [];
+                $fieldUpdatedAt['reminders'] = $dueDateEffectiveAtIso;
             }
         }
 
@@ -127,9 +144,21 @@ class TaskPatcher
             $startDateEffectiveAtIso = Stamp::of($effectiveAtMap['start_date'] ?? $this->resolveFieldEffectiveAt('start_date', $atPayload));
             $merged['start_time'] = null;
             $fieldUpdatedAt['start_time'] = $startDateEffectiveAtIso;
+            if (is_array($merged['reminders'])) {
+                $beforeCount = count($merged['reminders']);
+                $merged['reminders'] = array_values(array_filter(
+                    $merged['reminders'],
+                    static fn (array $r): bool => ($r['anchor'] ?? 'start') !== 'start',
+                ));
+                if (count($merged['reminders']) !== $beforeCount) {
+                    $fieldUpdatedAt['reminders'] = $startDateEffectiveAtIso;
+                }
+            }
             if (empty($merged['due_date'])) {
                 $merged['reminder'] = 'none';
                 $fieldUpdatedAt['reminder'] = $startDateEffectiveAtIso;
+                $merged['reminders'] = [];
+                $fieldUpdatedAt['reminders'] = $startDateEffectiveAtIso;
             }
         }
 
@@ -207,16 +236,73 @@ class TaskPatcher
             }
         }
 
-        if ($reminder !== 'none' && empty($startDate) && empty($dueDate)) {
-            $errors['reminder'] = ['Add a date to set a reminder.'];
-        }
+        $usingRemindersArray = isset($appliedFields['reminders']);
+        /** @var list<array{offset: string, anchor: string}> $remindersList */
+        $remindersList = is_array($merged['reminders']) ? array_values($merged['reminders']) : [];
 
-        if ($dueReminder !== 'none' && empty($dueDate)) {
-            $errors['due_reminder'] = ['Add a due date to set a due reminder.'];
-        }
+        if ($usingRemindersArray) {
+            if ($remindersList !== []) {
+                if (empty($startDate) && empty($dueDate)) {
+                    $errors['reminders'] = ['Add a date to set a reminder.'];
+                } else {
+                    foreach ($remindersList as $item) {
+                        $anchor = $item['anchor'];
+                        if ($anchor === 'start' && empty($startDate)) {
+                            $errors['reminders'] = ['Add a start date to set a start reminder.'];
+                            break;
+                        }
+                        if ($anchor === 'due' && empty($dueDate)) {
+                            $errors['reminders'] = ['Add a due date to set a due reminder.'];
+                            break;
+                        }
+                    }
+                }
+            }
 
-        if (empty($startDate) && $reminder !== 'none' && $dueReminder !== 'none') {
-            $errors['due_reminder'] = ['Cannot set multiple reminders for the due date.'];
+            // Sync legacy scalar columns from reminders array
+            $firstStart = 'none';
+            $firstDue = 'none';
+            foreach ($remindersList as $item) {
+                $anchor = $item['anchor'];
+                if ($anchor === 'start' && $firstStart === 'none') {
+                    $firstStart = $item['offset'];
+                } elseif ($anchor === 'due' && $firstDue === 'none') {
+                    $firstDue = $item['offset'];
+                }
+            }
+            $merged['reminder'] = $firstStart;
+            $merged['due_reminder'] = $firstDue;
+            $reminder = $firstStart;
+            $dueReminder = $firstDue;
+        } else {
+            if ($reminder !== 'none' && empty($startDate) && empty($dueDate)) {
+                $errors['reminder'] = ['Add a date to set a reminder.'];
+            }
+
+            if ($dueReminder !== 'none' && empty($dueDate)) {
+                $errors['due_reminder'] = ['Add a due date to set a due reminder.'];
+            }
+
+            if (empty($startDate) && $reminder !== 'none' && $dueReminder !== 'none') {
+                $errors['due_reminder'] = ['Cannot set multiple reminders for the due date.'];
+            }
+
+            if (isset($appliedFields['reminder']) || isset($appliedFields['due_reminder'])) {
+                $remindersList = [];
+                if ($reminder !== 'none') {
+                    $remindersList[] = [
+                        'offset' => $reminder,
+                        'anchor' => ! empty($startDate) ? 'start' : 'due',
+                    ];
+                }
+                if ($dueReminder !== 'none') {
+                    $remindersList[] = [
+                        'offset' => $dueReminder,
+                        'anchor' => 'due',
+                    ];
+                }
+                $merged['reminders'] = $remindersList;
+            }
         }
 
         if (! empty($errors)) {
@@ -260,6 +346,20 @@ class TaskPatcher
                     $timezone,
                 );
             }
+        }
+
+        $anyScheduleOrReminderChanged = ($scheduleOrReminderChanged || $dueScheduleOrReminderChanged || isset($appliedFields['reminders']));
+        if ($anyScheduleOrReminderChanged) {
+            /** @var list<array{offset: string, anchor: string}> $finalRemindersList */
+            $finalRemindersList = is_array($merged['reminders']) ? array_values($merged['reminders']) : [];
+            $task->reminders = $this->reminders->computeAll(
+                $finalRemindersList,
+                is_string($merged['start_date']) ? $merged['start_date'] : null,
+                is_string($merged['start_time']) ? $merged['start_time'] : null,
+                is_string($merged['due_date']) ? $merged['due_date'] : null,
+                is_string($merged['due_time']) ? $merged['due_time'] : null,
+                $timezone,
+            );
         }
 
         // 10. Save once (if dirty)

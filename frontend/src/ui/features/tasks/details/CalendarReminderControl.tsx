@@ -9,10 +9,18 @@ import {
   SelectDropdown,
   type SelectOption,
 } from "../../../components/SelectDropdown";
+import { SwipeToDelete } from "../../../components/SwipeToDelete";
 import { t } from "../../../copy";
 import { cx } from "../../../components/cx";
 import type { TaskPatch } from "../../../domain/api";
-import type { Reminder, Task, TimeFormat } from "../../../domain/types";
+import {
+  MAX_REMINDERS,
+  type Reminder,
+  type ReminderAnchor,
+  type Task,
+  type TaskReminder,
+  type TimeFormat,
+} from "../../../domain/types";
 import { SettingsRow } from "./SettingsRow";
 
 export type ReminderUnitName = "minutes" | "hours" | "days" | "weeks";
@@ -181,37 +189,39 @@ function ReminderCard({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-box border border-separator/60 bg-fill/20 p-2.5 w-full">
-      <div className="flex items-center gap-2 w-full flex-wrap sm:flex-nowrap">
-        {/* Value Stepper */}
-        <NumberStepper
-          id={`${id}-val`}
-          ariaLabel={t("task.reminder_value")}
-          value={val}
-          min={0}
-          max={999}
-          size="sm"
-          placeholder={
-            card.anchor === "due"
-              ? t("task.at_due_short")
-              : t("task.at_start_short")
-          }
-          inputClassName="w-12"
-          onChange={handleValChange}
-          decreaseLabel={t("common.decrease")}
-          increaseLabel={t("common.increase")}
-        />
+    <SwipeToDelete onDelete={card.onRemove}>
+      <div className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-box border border-separator/60 bg-fill/20 p-2.5 w-full sm:flex sm:flex-wrap sm:items-center">
+        <div className="col-start-1 row-start-1 flex items-center gap-2 min-w-0 sm:contents">
+          {/* Value Stepper */}
+          <NumberStepper
+            id={`${id}-val`}
+            ariaLabel={t("task.reminder_value")}
+            value={val}
+            min={0}
+            max={999}
+            size="sm"
+            placeholder={
+              card.anchor === "due"
+                ? t("task.at_due_short")
+                : t("task.at_start_short")
+            }
+            inputClassName="w-12"
+            onChange={handleValChange}
+            decreaseLabel={t("common.decrease")}
+            increaseLabel={t("common.increase")}
+          />
 
-        {/* Unit selector using system SelectDropdown */}
-        <SelectDropdown<ReminderUnitName>
-          label={t("task.unit_minutes")}
-          hideLabel
-          size="sm"
-          options={unitOptions}
-          value={unit}
-          onChange={handleUnitChange}
-          className="w-28 sm:w-32 shrink-0"
-        />
+          {/* Unit selector using system SelectDropdown */}
+          <SelectDropdown<ReminderUnitName>
+            label={t("task.unit_minutes")}
+            hideLabel
+            size="sm"
+            options={unitOptions}
+            value={unit}
+            onChange={handleUnitChange}
+            className="flex-1 min-w-0 sm:flex-none sm:w-32"
+          />
+        </div>
 
         {/* Anchor selector using system SelectDropdown (always rendered as dropdown, disabled if anchor cannot be changed) */}
         <SelectDropdown<"start" | "due">
@@ -222,7 +232,7 @@ function ReminderCard({
           value={card.anchor}
           disabled={card.anchorDisabled || !canChooseAnchor}
           onChange={handleAnchorChange}
-          className="flex-1 min-w-[150px] sm:max-w-[200px]"
+          className="col-start-1 col-span-2 row-start-2 w-full min-w-0 sm:order-1 sm:flex-1 sm:min-w-[150px] sm:max-w-[200px]"
         />
 
         {/* Delete button */}
@@ -230,22 +240,22 @@ function ReminderCard({
           type="button"
           aria-label={t("task.remove_reminder")}
           onClick={card.onRemove}
-          className="ml-auto shrink-0 flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-ink transition-colors"
+          className="col-start-2 row-start-1 self-center sm:order-2 sm:ml-auto shrink-0 flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-full sm:rounded-lg bg-fill/60 sm:bg-transparent text-ink-secondary active:bg-error/15 active:text-error hover:bg-surface hover:text-ink transition-colors"
         >
           <XIcon size={16} />
         </button>
-      </div>
 
-      {card.preview && (
-        <div className="flex items-center gap-1.5 px-0.5 text-footnote text-ink-secondary">
-          <CornerDownRightIcon
-            size={14}
-            className="text-ink-tertiary shrink-0"
-          />
-          <span>{card.preview}</span>
-        </div>
-      )}
-    </div>
+        {card.preview && (
+          <div className="col-start-1 col-span-2 row-start-3 flex items-center gap-1.5 px-0.5 text-footnote text-ink-secondary sm:order-3 sm:basis-full sm:w-full">
+            <CornerDownRightIcon
+              size={14}
+              className="text-ink-tertiary shrink-0"
+            />
+            <span>{card.preview}</span>
+          </div>
+        )}
+      </div>
+    </SwipeToDelete>
   );
 }
 
@@ -257,6 +267,36 @@ function ReminderCard({
  * - Interactive anchor selector between start date and due date.
  * - Lucide CornerDownRightIcon for derived preview timestamp without excess middle dots.
  */
+function getActiveReminders(task: Task): TaskReminder[] {
+  if (task.reminders !== undefined) {
+    return task.reminders.filter((r) => r.offset && r.offset !== "none");
+  }
+  const list: TaskReminder[] = [];
+  if (task.reminder && task.reminder !== "none") {
+    list.push({
+      offset: task.reminder,
+      anchor: task.start_date ? "start" : "due",
+    });
+  }
+  if (task.due_reminder && task.due_reminder !== "none") {
+    list.push({
+      offset: task.due_reminder,
+      anchor: "due",
+    });
+  }
+  return list;
+}
+
+function buildRemindersPatch(next: TaskReminder[]): TaskPatch {
+  const firstStart = next.find((r) => r.anchor === "start")?.offset ?? "none";
+  const firstDue = next.find((r) => r.anchor === "due")?.offset ?? "none";
+  return {
+    reminders: next,
+    reminder: firstStart,
+    due_reminder: firstDue,
+  };
+}
+
 export function CalendarReminderControl({
   task,
   disabled = false,
@@ -273,77 +313,21 @@ export function CalendarReminderControl({
   const hasDates = hasStart || hasDue;
   const canChooseAnchor = hasStart && hasDue;
 
-  const startReminderActive = Boolean(
-    task.reminder && task.reminder !== "none",
-  );
-  const dueReminderActive = Boolean(
-    task.due_reminder && task.due_reminder !== "none",
-  );
-  const hasActiveReminders = startReminderActive || dueReminderActive;
-
-  const parsedStart = parseReminderString(task.reminder);
-  const parsedDue = parseReminderString(task.due_reminder);
-
-  const activeCount =
-    (startReminderActive ? 1 : 0) + (dueReminderActive ? 1 : 0);
-  const bothActive = startReminderActive && dueReminderActive;
-
-  const [prevTaskKey, setPrevTaskKey] = useState(
-    () => `${task.id}:${task.reminder}:${task.due_reminder}`,
-  );
-  const [primaryAnchor, setPrimaryAnchor] = useState<"start" | "due">(() =>
-    dueReminderActive && !startReminderActive ? "due" : "start",
-  );
-
-  const currentTaskKey = `${task.id}:${task.reminder}:${task.due_reminder}`;
-  if (currentTaskKey !== prevTaskKey) {
-    setPrevTaskKey(currentTaskKey);
-    if (activeCount === 1) {
-      setPrimaryAnchor(dueReminderActive ? "due" : "start");
-    }
-  }
-
-  // Timestamps
-  const startPreview = startReminderActive
-    ? computeReminderPreview(
-        task.start_date ?? task.due_date,
-        task.start_date ? task.start_time : task.due_time,
-        parsedStart.value,
-        parsedStart.unit,
-        timeFormat,
-        task.start_date ? "09:00" : "21:00",
-      )
-    : null;
-
-  const duePreview = dueReminderActive
-    ? computeReminderPreview(
-        task.due_date,
-        task.due_time,
-        parsedDue.value,
-        parsedDue.unit,
-        timeFormat,
-        "21:00",
-      )
-    : null;
+  const activeReminders = getActiveReminders(task);
+  const hasActiveReminders = activeReminders.length > 0;
 
   const canAddMore =
-    !disabled && hasDates && activeCount < (canChooseAnchor ? 2 : 1);
+    !disabled && hasDates && activeReminders.length < MAX_REMINDERS;
 
   const handleAddNotification = () => {
-    if (!hasDates) return;
-    if (activeCount === 0) {
-      onSave({ reminder: "10m" });
-      return;
-    }
-    if (activeCount === 1) {
-      if (dueReminderActive) {
-        // Due is already active, so the remaining one is start
-        onSave({ reminder: "10m" });
-      } else {
-        // Start is already active, so the remaining one is due
-        onSave({ due_reminder: "10m" });
-      }
-    }
+    if (!hasDates || activeReminders.length >= MAX_REMINDERS) return;
+    // Always default newly added reminders to "before start date" when start_date exists
+    const defaultAnchor: ReminderAnchor = hasStart ? "start" : "due";
+    const next: TaskReminder[] = [
+      ...activeReminders,
+      { offset: "10m", anchor: defaultAnchor },
+    ];
+    onSave(buildRemindersPatch(next));
   };
 
   const unitOptions: ReadonlyArray<SelectOption<ReminderUnitName>> = [
@@ -358,76 +342,60 @@ export function CalendarReminderControl({
     { value: "due", label: t("task.anchor_due") },
   ];
 
-  // Build card representations
-  const cards: ActiveReminderCardData[] = [];
+  // Build card representations (up to MAX_REMINDERS)
+  const cards: ActiveReminderCardData[] = activeReminders.map((item, idx) => {
+    const parsed = parseReminderString(item.offset);
+    const effectiveAnchor: ReminderAnchor =
+      item.anchor === "due" && hasDue ? "due" : hasStart ? "start" : "due";
+    const preview =
+      effectiveAnchor === "due"
+        ? computeReminderPreview(
+            task.due_date,
+            task.due_time,
+            parsed.value,
+            parsed.unit,
+            timeFormat,
+            "21:00",
+          )
+        : computeReminderPreview(
+            task.start_date ?? task.due_date,
+            task.start_date ? task.start_time : task.due_time,
+            parsed.value,
+            parsed.unit,
+            timeFormat,
+            task.start_date ? "09:00" : "21:00",
+          );
 
-  if (bothActive) {
-    const startCard: ActiveReminderCardData = {
-      key: "card-start",
-      anchor: "start",
-      value: parsedStart.value,
-      unit: parsedStart.unit,
-      preview: startPreview,
-      anchorDisabled: true, // Both active -> cannot change anchor
-      onUpdate: (val, unit) =>
-        onSave({ reminder: formatReminderString(val, unit) }),
-      onAnchorChange: () => {},
-      onRemove: () => onSave({ reminder: "none" }),
-    };
-
-    const dueCard: ActiveReminderCardData = {
-      key: "card-due",
-      anchor: "due",
-      value: parsedDue.value,
-      unit: parsedDue.unit,
-      preview: duePreview,
-      anchorDisabled: true, // Both active -> cannot change anchor
-      onUpdate: (val, unit) =>
-        onSave({ due_reminder: formatReminderString(val, unit) }),
-      onAnchorChange: () => {},
-      onRemove: () => onSave({ due_reminder: "none" }),
-    };
-
-    if (primaryAnchor === "due") {
-      cards.push(dueCard, startCard);
-    } else {
-      cards.push(startCard, dueCard);
-    }
-  } else if (activeCount === 1) {
-    const isDue = dueReminderActive;
-    const currentParsed = isDue ? parsedDue : parsedStart;
-    const preview = isDue ? duePreview : startPreview;
-
-    cards.push({
-      // Stable key ensures SelectDropdown doesn't unmount upon anchor change!
-      key: "single-card",
-      anchor: isDue ? "due" : "start",
-      value: currentParsed.value,
-      unit: currentParsed.unit,
+    return {
+      key: `reminder-${idx}`,
+      anchor: effectiveAnchor,
+      value: parsed.value,
+      unit: parsed.unit,
       preview,
       anchorDisabled: false,
       onUpdate: (val, unit) => {
-        const rem = formatReminderString(val, unit);
-        onSave(isDue ? { due_reminder: rem } : { reminder: rem });
+        const next = activeReminders.map((r, i) =>
+          i === idx ? { ...r, offset: formatReminderString(val, unit) } : r,
+        );
+        onSave(buildRemindersPatch(next));
       },
       onAnchorChange: (newAnchor, currentVal, currentUnit) => {
-        if (
-          (isDue && newAnchor === "start") ||
-          (!isDue && newAnchor === "due")
-        ) {
-          const rem = formatReminderString(currentVal, currentUnit);
-          if (newAnchor === "due") {
-            onSave({ reminder: "none", due_reminder: rem });
-          } else {
-            onSave({ reminder: rem, due_reminder: "none" });
-          }
-        }
+        const next = activeReminders.map((r, i) =>
+          i === idx
+            ? {
+                offset: formatReminderString(currentVal, currentUnit),
+                anchor: newAnchor,
+              }
+            : r,
+        );
+        onSave(buildRemindersPatch(next));
       },
       onRemove: () => {
-        onSave(isDue ? { due_reminder: "none" } : { reminder: "none" });
+        const next = activeReminders.filter((_, i) => i !== idx);
+        onSave(buildRemindersPatch(next));
       },
-    });
-  }
+    };
+  });
 
   const headerControl = (
     <>
@@ -474,7 +442,7 @@ export function CalendarReminderControl({
         variant={variant}
         icon={<BellIcon size={18} />}
         label={t("task.reminder")}
-        labelFor={`${id}-${cards[0]?.anchor}-val`}
+        labelFor={`${id}-${cards[0]?.key}-val`}
         control={headerControl}
         className={isScreen ? "pb-2" : "border-b-0 pb-2"}
       />
@@ -495,7 +463,7 @@ export function CalendarReminderControl({
         {cards.map((card) => (
           <ReminderCard
             key={card.key}
-            id={`${id}-${card.anchor}`}
+            id={`${id}-${card.key}`}
             card={card}
             unitOptions={unitOptions}
             anchorOptions={anchorOptions}

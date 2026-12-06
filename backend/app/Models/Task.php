@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property array<string, string> $field_updated_at
  * @property string|null $repeat_rule
+ * @property list<array{offset: string, anchor: string, remind_at?: string|null}>|null $reminders
  */
 class Task extends Model
 {
@@ -31,6 +32,7 @@ class Task extends Model
         'priority',
         'reminder',
         'due_reminder',
+        'reminders',
         'repeat',
         'repeat_rule',
         'notes',
@@ -40,6 +42,8 @@ class Task extends Model
     ];
 
     public const OPEN_LIMIT = 5000;
+
+    public const MAX_REMINDERS = 6;
 
     /**
      * @var list<string>
@@ -54,6 +58,7 @@ class Task extends Model
         'priority',
         'reminder',
         'due_reminder',
+        'reminders',
         'repeat',
         'repeat_rule',
         'notes',
@@ -70,11 +75,50 @@ class Task extends Model
         return [
             'done' => 'boolean',
             'field_updated_at' => 'array',
+            'reminders' => 'array',
             'done_at' => 'immutable_datetime',
             'remind_at' => 'immutable_datetime',
             'due_remind_at' => 'immutable_datetime',
             'deleted_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * @return list<array{offset: string, anchor: 'start'|'due'}>
+     */
+    public function normalizedReminders(): array
+    {
+        $stored = $this->reminders;
+        if (is_array($stored) && $stored !== []) {
+            $out = [];
+            foreach ($stored as $item) {
+                $offset = $item['offset'];
+                if ($offset === '' || $offset === 'none') {
+                    continue;
+                }
+                $anchor = $item['anchor'] === 'due' ? 'due' : 'start';
+                $out[] = ['offset' => $offset, 'anchor' => $anchor];
+            }
+
+            return $out;
+        }
+
+        // Legacy fallback when only scalar reminder / due_reminder columns were populated
+        $out = [];
+        if ($this->reminder !== '' && $this->reminder !== 'none') {
+            $out[] = [
+                'offset' => $this->reminder,
+                'anchor' => $this->start_date !== null ? 'start' : 'due',
+            ];
+        }
+        if ($this->due_reminder !== '' && $this->due_reminder !== 'none') {
+            $out[] = [
+                'offset' => $this->due_reminder,
+                'anchor' => 'due',
+            ];
+        }
+
+        return $out;
     }
 
     public function freshTimestamp(): Carbon

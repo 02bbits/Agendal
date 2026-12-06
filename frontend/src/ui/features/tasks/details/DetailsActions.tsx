@@ -23,7 +23,7 @@ export function DetailsActions({
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <div className="mt-auto flex items-center gap-3 pt-4">
+    <div className="flex items-center gap-3">
       <Button
         type="button"
         variant="secondary"

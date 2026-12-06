@@ -107,3 +107,77 @@ it('keeps a new offset on the next occurrence of a repeating task', function () 
         ->and($next['reminder'])->toBe('2h')
         ->and(remindAtOf($next['id']))->toBe('2026-10-24 00:00');
 });
+
+it('allows up to 6 reminders with any anchor mix including 6 start reminders', function () {
+    $id = (string) Str::uuid();
+    $sixStart = [
+        ['offset' => '5m', 'anchor' => 'start'],
+        ['offset' => '10m', 'anchor' => 'start'],
+        ['offset' => '30m', 'anchor' => 'start'],
+        ['offset' => '1h', 'anchor' => 'start'],
+        ['offset' => '1d', 'anchor' => 'start'],
+        ['offset' => '1w', 'anchor' => 'start'],
+    ];
+
+    $this->actingAs($this->user)->postJson('/api/v1/tasks', [
+        'id' => $id,
+        'title' => 'Six start reminders',
+        'start_date' => '2026-10-30',
+        'start_time' => '14:00',
+        'reminders' => $sixStart,
+    ])->assertCreated()
+        ->assertJsonCount(6, 'reminders')
+        ->assertJsonPath('reminders.0.offset', '5m')
+        ->assertJsonPath('reminders.5.offset', '1w');
+
+    $mixed = [
+        ['offset' => '10m', 'anchor' => 'start'],
+        ['offset' => '1h', 'anchor' => 'start'],
+        ['offset' => '15m', 'anchor' => 'due'],
+        ['offset' => '2h', 'anchor' => 'due'],
+        ['offset' => '1d', 'anchor' => 'start'],
+        ['offset' => '1d', 'anchor' => 'due'],
+    ];
+
+    $this->actingAs($this->user)->patchJson("/api/v1/tasks/{$id}", [
+        'due_date' => '2026-10-31',
+        'due_time' => '18:00',
+        'reminders' => $mixed,
+    ])->assertOk()
+        ->assertJsonCount(6, 'reminders')
+        ->assertJsonPath('reminders.2.anchor', 'due');
+});
+
+it('rejects more than 6 reminders', function () {
+    $tooMany = array_fill(0, 7, ['offset' => '10m', 'anchor' => 'start']);
+
+    $this->actingAs($this->user)->postJson('/api/v1/tasks', [
+        'id' => (string) Str::uuid(),
+        'title' => 'Seven reminders',
+        'start_date' => '2026-10-30',
+        'reminders' => $tooMany,
+    ])->assertStatus(422)
+        ->assertJsonPath('error.fields.reminders.0', fn ($message) => is_string($message));
+});
+
+it('keeps multiple reminders on the next occurrence of a repeating task', function () {
+    $id = (string) Str::uuid();
+    $this->actingAs($this->user)->postJson('/api/v1/tasks', [
+        'id' => $id,
+        'title' => 'Standup',
+        'start_date' => '2026-10-23',
+        'start_time' => '09:00',
+        'repeat' => 'daily',
+        'reminders' => [
+            ['offset' => '10m', 'anchor' => 'start'],
+            ['offset' => '2h', 'anchor' => 'start'],
+        ],
+    ])->assertCreated();
+
+    $next = $this->postJson("/api/v1/tasks/{$id}/complete")->assertOk()->json('next');
+
+    expect($next)->not->toBeNull()
+        ->and($next['reminders'])->toHaveCount(2)
+        ->and($next['reminders'][0]['offset'])->toBe('10m')
+        ->and($next['reminders'][1]['offset'])->toBe('2h');
+});

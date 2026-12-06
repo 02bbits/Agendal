@@ -34,7 +34,7 @@ final class DueReminders
                       SELECT 1 FROM reminder_deliveries d
                       WHERE d.task_id = t.id AND d.remind_at = t.remind_at
                   )
-                UNION ALL
+                UNION
                 SELECT t.id, t.due_remind_at AS remind_at
                 FROM tasks t
                 WHERE t.due_remind_at IS NOT NULL AND NOT t.done AND t.deleted_at IS NULL
@@ -42,6 +42,18 @@ final class DueReminders
                   AND NOT EXISTS (
                       SELECT 1 FROM reminder_deliveries d
                       WHERE d.task_id = t.id AND d.remind_at = t.due_remind_at
+                  )
+                UNION
+                SELECT t.id, (r->>'remind_at')::timestamptz AS remind_at
+                FROM tasks t
+                CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t.reminders, '[]'::jsonb)) AS r
+                WHERE NOT t.done AND t.deleted_at IS NULL
+                  AND r->>'remind_at' IS NOT NULL
+                  AND (r->>'remind_at')::timestamptz <= ?
+                  AND (r->>'remind_at')::timestamptz > ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM reminder_deliveries d
+                      WHERE d.task_id = t.id AND d.remind_at = (r->>'remind_at')::timestamptz
                   )
             ),
             due AS (
@@ -55,6 +67,8 @@ final class DueReminders
             ON CONFLICT DO NOTHING
             RETURNING task_id, remind_at
             SQL, [
+            $now->format(DATE_ATOM),
+            $oldest->format(DATE_ATOM),
             $now->format(DATE_ATOM),
             $oldest->format(DATE_ATOM),
             $now->format(DATE_ATOM),
