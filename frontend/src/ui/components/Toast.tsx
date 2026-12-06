@@ -6,7 +6,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
+import { now } from "../../lib/clock";
 import { t } from "../copy";
 import { XIcon } from "./icons";
 import { stackHeight, stackSlot, type StackSlot } from "./toastStackLayout";
@@ -21,6 +29,10 @@ const SPRING = {
 } as const;
 /** A new toast rises from this far below its place. */
 const ENTER_OFFSET_PX = 48;
+/** A swipe further than this closes the toast. */
+const SWIPE_DISMISS_PX = 70;
+/** A finger that moved further than this swiped; it didn't tap. */
+const TAP_SLOP_PX = 8;
 
 export const TOAST_DURATION_MS = 5000;
 
@@ -56,6 +68,30 @@ interface ToastAlertProps {
   /** Ref that measures the toast's own height */
   measureRef: (el: HTMLElement | null) => void;
   reducedMotion: boolean;
+  /** The finger moved the card, so the tap that ends it isn't a tap on the stack */
+  onSwiped: () => void;
+}
+
+/**
+ * Closes the toast after `duration`, counting only the time it is not paused: a pause keeps what
+ * is left, so the countdown bar and the timer always agree.
+ */
+function useToastTimer(
+  id: ToastData["id"],
+  duration: number,
+  paused: boolean,
+  onDismiss: (id: ToastData["id"]) => void,
+) {
+  const left = useRef(duration);
+  useEffect(() => {
+    if (paused) return;
+    const startedAt = now().getTime();
+    const timer = setTimeout(() => onDismiss(id), left.current);
+    return () => {
+      clearTimeout(timer);
+      left.current = Math.max(0, left.current - (now().getTime() - startedAt));
+    };
+  }, [id, paused, onDismiss]);
 }
 
 function ToastAlert({
@@ -68,17 +104,18 @@ function ToastAlert({
   slot,
   measureRef,
   reducedMotion,
+  onSwiped,
 }: ToastAlertProps) {
-  const [dragOffset, setDragOffset] = useState(0);
+  // The swipe moves the whole card (not its text inside the clipped card) and fades it out
+  const dragX = useMotionValue(0);
+  const dragFade = useTransform(dragX, (x) =>
+    Math.max(0.2, 1 - Math.abs(x) / 200),
+  );
   const dragOffsetRef = useRef(0);
   const dragStartRef = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
 
-  useEffect(() => {
-    if (paused) return;
-    const timer = setTimeout(() => onDismiss(toast.id), duration);
-    return () => clearTimeout(timer);
-  }, [toast.id, paused, duration, onDismiss]);
+  useToastTimer(toast.id, duration, paused, onDismiss);
 
   // A press on Undo/Retry is a tap, not a drag: capturing it would send the click to the toast, not the button
   const onAction = (e: React.SyntheticEvent) =>
@@ -94,6 +131,30 @@ function ToastAlert({
     return false;
   };
 
+  const moveTo = (diff: number) => {
+    dragOffsetRef.current = diff;
+    dragX.set(diff);
+  };
+
+  // Past 70 px the card flies off the way it was swiped, then closes; short of it, it springs back
+  const endSwipe = () => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    const offset = dragOffsetRef.current;
+    dragOffsetRef.current = 0;
+    if (Math.abs(offset) > SWIPE_DISMISS_PX) {
+      onSwiped();
+      const away = Math.sign(offset) * window.innerWidth;
+      void animate(dragX, away, { duration: 0.18, ease: "easeOut" }).then(() =>
+        onDismiss(toast.id),
+      );
+      return;
+    }
+    if (Math.abs(offset) > TAP_SLOP_PX) onSwiped();
+    void animate(dragX, 0, SPRING);
+    resume();
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     if (isDesktop() || onAction(e)) return;
     pause();
@@ -104,23 +165,10 @@ function ToastAlert({
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!isDraggingRef.current || dragStartRef.current === null) return;
-    const diff = e.touches[0].clientX - dragStartRef.current;
-    dragOffsetRef.current = diff;
-    setDragOffset(diff);
+    moveTo(e.touches[0].clientX - dragStartRef.current);
   };
 
-  const handleTouchEnd = () => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    const finalOffset = dragOffsetRef.current;
-    if (Math.abs(finalOffset) > 70) {
-      onDismiss(toast.id);
-    } else {
-      dragOffsetRef.current = 0;
-      setDragOffset(0);
-      resume();
-    }
-  };
+  const handleTouchEnd = endSwipe;
 
   const handlePointerDown = (e: React.PointerEvent) => {
     // Swipe is only enabled for touch/pen on mobile, disabled for mouse and desktop
@@ -145,28 +193,16 @@ function ToastAlert({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!isDraggingRef.current || dragStartRef.current === null) return;
-    const clientX = e.clientX ?? 0;
-    const diff = clientX - dragStartRef.current;
-    dragOffsetRef.current = diff;
-    setDragOffset(diff);
+    moveTo((e.clientX ?? 0) - dragStartRef.current);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     } catch {
       // Ignored if capture already lost
     }
-    const finalOffset = dragOffsetRef.current;
-    if (Math.abs(finalOffset) > 70) {
-      onDismiss(toast.id);
-    } else {
-      dragOffsetRef.current = 0;
-      setDragOffset(0);
-      resume();
-    }
+    endSwipe();
   };
 
   const runAction = () => {
@@ -178,7 +214,7 @@ function ToastAlert({
     // The card: moves, scales and takes the front toast's height while it is behind (toastStackLayout)
     <motion.div
       className="pointer-events-auto absolute inset-x-0 bottom-0 origin-bottom overflow-hidden rounded-field bg-neutral shadow-md"
-      style={{ zIndex: slot.zIndex }}
+      style={{ zIndex: slot.zIndex, x: dragX }}
       initial={
         reducedMotion
           ? { opacity: 0 }
@@ -203,18 +239,10 @@ function ToastAlert({
         animate={{ opacity: slot.contentOpacity }}
         transition={{ duration: reducedMotion ? 0 : 0.16 }}
       >
-        <div
+        <motion.div
           ref={measureRef}
           className="alert flex min-h-11 w-full max-w-full touch-pan-y select-none items-center gap-3 rounded-field border-0 bg-transparent py-2 pl-4 pr-4 text-callout text-neutral-content shadow-none md:w-[380px] md:pr-2"
-          style={{
-            transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
-            opacity: dragOffset
-              ? Math.max(0.2, 1 - Math.abs(dragOffset) / 200)
-              : undefined,
-            transition: dragOffset
-              ? "none"
-              : "transform 200ms ease-out, opacity 200ms ease-out",
-          }}
+          style={{ opacity: dragFade }}
           onMouseEnter={pause}
           onMouseLeave={resume}
           onTouchStart={handleTouchStart}
@@ -258,7 +286,17 @@ function ToastAlert({
           >
             <XIcon size={18} aria-hidden="true" />
           </button>
-        </div>
+        </motion.div>
+        {/* Time left before it closes; it stops whenever the timer is paused */}
+        <span
+          aria-hidden="true"
+          data-testid="toast-countdown"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] origin-left bg-neutral-content/50"
+          style={{
+            animation: `toast-countdown ${duration}ms linear forwards`,
+            animationPlayState: paused ? "paused" : "running",
+          }}
+        />
       </motion.div>
     </motion.div>
   );
@@ -298,7 +336,9 @@ export function ToastStack({
   }, []);
   const reducedMotion = useReducedMotion() ?? false;
   const newestFirst = toasts.slice(-MAX_TOASTS).reverse();
-  const { opened, stackProps } = useStackOpening(newestFirst.length);
+  const { opened, stackProps, ignoreNextTap } = useStackOpening(
+    newestFirst.length,
+  );
   const expanded = reducedMotion || opened;
   const { heights: measured, measure } = useElementHeights<ToastData["id"]>();
   const heights = newestFirst.map((toast) => measured.get(toast.id) ?? 0);
@@ -311,8 +351,9 @@ export function ToastStack({
       aria-live={assertive ? "assertive" : "polite"}
       aria-atomic="false"
     >
+      {/* Takes the pointer itself, gaps included: moving between open toasts never closes the stack */}
       <motion.div
-        className="relative w-full md:w-[380px]"
+        className="pointer-events-auto relative w-full md:w-[380px]"
         data-expanded={expanded}
         initial={false}
         animate={{ height: stackHeight(heights, expanded) }}
@@ -332,6 +373,7 @@ export function ToastStack({
               slot={stackSlot(index, heights, expanded)}
               measureRef={measure(toast.id)}
               reducedMotion={reducedMotion}
+              onSwiped={ignoreNextTap}
             />
           ))}
         </AnimatePresence>
@@ -351,6 +393,10 @@ function useStackOpening(count: number) {
   const [tapped, setTapped] = useState(false);
   const [lastCount, setLastCount] = useState(count);
   const lastPointer = useRef<string>("mouse");
+  const swiped = useRef(false);
+  const ignoreNextTap = useCallback(() => {
+    swiped.current = true;
+  }, []);
 
   // Down to one toast, a tap-opened stack closes, so the next toasts arrive stacked
   if (count !== lastCount) {
@@ -375,13 +421,22 @@ function useStackOpening(count: number) {
         setFocused(false);
     },
     onClick: (e: React.MouseEvent) => {
+      // The click that ends a swipe isn't a tap
+      if (swiped.current) {
+        swiped.current = false;
+        return;
+      }
       if (lastPointer.current === "mouse") return;
       if ((e.target as Element).closest?.("button")) return;
       setTapped((open) => !open);
     },
   };
 
-  return { opened: count > 1 && (hovered || focused || tapped), stackProps };
+  return {
+    opened: count > 1 && (hovered || focused || tapped),
+    stackProps,
+    ignoreNextTap,
+  };
 }
 
 /** One toast at a time: the stack with a single toast, for screens that keep their own. */
