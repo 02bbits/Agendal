@@ -9,6 +9,7 @@ import {
   animate,
   AnimatePresence,
   motion,
+  useIsPresent,
   useMotionValue,
   useReducedMotion,
   useTransform,
@@ -112,6 +113,8 @@ function ToastAlert({
   reducedMotion,
   gestures,
 }: ToastAlertProps) {
+  // A closing toast stays a moment to fade out, but it can't be pressed, focused or read any more
+  const present = useIsPresent();
   const place = useSlotMotion({
     slot,
     promote,
@@ -175,6 +178,8 @@ function ToastAlert({
   return (
     // The card: moves, scales and takes the front toast's height while it is behind (toastStackLayout)
     <motion.div
+      aria-hidden={present ? undefined : true}
+      inert={!present}
       className="pointer-events-auto absolute inset-x-0 bottom-0 origin-bottom overflow-hidden rounded-field bg-neutral shadow-md"
       style={{
         zIndex: slot.zIndex,
