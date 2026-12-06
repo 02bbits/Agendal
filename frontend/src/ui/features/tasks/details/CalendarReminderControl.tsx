@@ -189,36 +189,38 @@ function ReminderCard({
 
   return (
     <div className="flex flex-col gap-2 rounded-box border border-separator/60 bg-fill/20 p-2.5 w-full">
-      <div className="flex items-center gap-2 w-full flex-wrap sm:flex-nowrap">
-        {/* Value Stepper */}
-        <NumberStepper
-          id={`${id}-val`}
-          ariaLabel={t("task.reminder_value")}
-          value={val}
-          min={0}
-          max={999}
-          size="sm"
-          placeholder={
-            card.anchor === "due"
-              ? t("task.at_due_short")
-              : t("task.at_start_short")
-          }
-          inputClassName="w-12"
-          onChange={handleValChange}
-          decreaseLabel={t("common.decrease")}
-          increaseLabel={t("common.increase")}
-        />
+      <div className="grid grid-cols-[1fr_auto] items-center gap-2 w-full sm:flex sm:flex-nowrap">
+        <div className="col-start-1 row-start-1 flex items-center gap-2 min-w-0 sm:contents">
+          {/* Value Stepper */}
+          <NumberStepper
+            id={`${id}-val`}
+            ariaLabel={t("task.reminder_value")}
+            value={val}
+            min={0}
+            max={999}
+            size="sm"
+            placeholder={
+              card.anchor === "due"
+                ? t("task.at_due_short")
+                : t("task.at_start_short")
+            }
+            inputClassName="w-12"
+            onChange={handleValChange}
+            decreaseLabel={t("common.decrease")}
+            increaseLabel={t("common.increase")}
+          />
 
-        {/* Unit selector using system SelectDropdown */}
-        <SelectDropdown<ReminderUnitName>
-          label={t("task.unit_minutes")}
-          hideLabel
-          size="sm"
-          options={unitOptions}
-          value={unit}
-          onChange={handleUnitChange}
-          className="flex-1 min-w-0 sm:flex-none sm:w-32"
-        />
+          {/* Unit selector using system SelectDropdown */}
+          <SelectDropdown<ReminderUnitName>
+            label={t("task.unit_minutes")}
+            hideLabel
+            size="sm"
+            options={unitOptions}
+            value={unit}
+            onChange={handleUnitChange}
+            className="flex-1 min-w-0 sm:flex-none sm:w-32"
+          />
+        </div>
 
         {/* Anchor selector using system SelectDropdown (always rendered as dropdown, disabled if anchor cannot be changed) */}
         <SelectDropdown<"start" | "due">
@@ -229,7 +231,7 @@ function ReminderCard({
           value={card.anchor}
           disabled={card.anchorDisabled || !canChooseAnchor}
           onChange={handleAnchorChange}
-          className="flex-1 min-w-[150px] sm:max-w-[200px]"
+          className="col-start-1 row-start-2 w-full min-w-0 sm:flex-1 sm:min-w-[150px] sm:max-w-[200px]"
         />
 
         {/* Delete button */}
@@ -237,7 +239,7 @@ function ReminderCard({
           type="button"
           aria-label={t("task.remove_reminder")}
           onClick={card.onRemove}
-          className="ml-auto shrink-0 flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-ink transition-colors"
+          className="col-start-2 row-start-1 row-span-2 self-center sm:ml-auto shrink-0 flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-ink transition-colors"
         >
           <XIcon size={16} />
         </button>
