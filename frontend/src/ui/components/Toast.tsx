@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,12 +12,15 @@ import {
   useMotionValue,
   useReducedMotion,
   useTransform,
+  type MotionValue,
 } from "motion/react";
 import { now } from "../../lib/clock";
 import { t } from "../copy";
 import { XIcon } from "./icons";
 import { stackHeight, stackSlot, type StackSlot } from "./toastStackLayout";
 import { useElementHeights } from "./useElementHeights";
+import { useSlotMotion } from "./useSlotMotion";
+import { useStackGestures, type StackGestures } from "./useStackGestures";
 import { useToastSwipe } from "./useToastSwipe";
 
 /** One spring for every move in the stack, so toasts land together. */
@@ -32,8 +34,6 @@ const SPRING = {
 const ENTER_OFFSET_PX = 48;
 /** A sideways swipe further than this closes the toast. */
 const SWIPE_DISMISS_PX = 70;
-/** Pulling the stack down further than this closes every toast. */
-const SWIPE_ALL_PX = 60;
 
 export const TOAST_DURATION_MS = 5000;
 
@@ -66,23 +66,14 @@ interface ToastAlertProps {
   resume: () => void;
   /** Its place in the stack */
   slot: StackSlot;
+  /** Its place once the toast being swiped is gone, while one is */
+  promote: StackSlot | undefined;
+  /** How far that toast is gone, 0 to 1 */
+  swipeProgress: MotionValue<number>;
   /** Ref that measures the toast's own height */
   measureRef: (el: HTMLElement | null) => void;
   reducedMotion: boolean;
   gestures: StackGestures;
-}
-
-/** What a swipe on one toast does to the whole stack (UX-04). */
-interface StackGestures {
-  /** A toast is being swiped away: the next one moves to the front and shows its text */
-  swipeStart: (id: ToastData["id"]) => void;
-  /** The swipe fell short: the toast goes back to its place */
-  swipeCancel: () => void;
-  /** The finger pulls the whole stack down; past the threshold every toast closes */
-  moveDown: (dy: number) => void;
-  releaseDown: (dy: number) => void;
-  /** The finger moved, so the tap that ends it isn't a tap on the stack */
-  swiped: () => void;
 }
 
 /**
@@ -115,10 +106,20 @@ function ToastAlert({
   pause,
   resume,
   slot,
+  promote,
+  swipeProgress,
   measureRef,
   reducedMotion,
   gestures,
 }: ToastAlertProps) {
+  const place = useSlotMotion({
+    slot,
+    promote,
+    progress: swipeProgress,
+    enterOffset: ENTER_OFFSET_PX,
+    spring: SPRING,
+    reducedMotion,
+  });
   // A sideways swipe moves the whole card (not its text inside the clipped card) and fades it out
   const dragX = useMotionValue(0);
   const dragFade = useTransform(dragX, (x) =>
@@ -136,6 +137,7 @@ function ToastAlert({
         gestures.swipeStart(toast.id);
       }
       dragX.set(dx);
+      gestures.swipeMove(dx);
     },
     // Past 70 px the card flies off the way it was swiped, then closes; short of it, it springs back
     onSidewaysEnd: (dx) => {
@@ -143,6 +145,7 @@ function ToastAlert({
       gestures.swiped();
       if (Math.abs(dx) > SWIPE_DISMISS_PX) {
         const away = Math.sign(dx) * window.innerWidth;
+        gestures.swipeAway();
         void animate(dragX, away, { duration: 0.18, ease: "easeOut" }).then(
           () => onDismiss(toast.id),
         );
@@ -173,18 +176,14 @@ function ToastAlert({
     // The card: moves, scales and takes the front toast's height while it is behind (toastStackLayout)
     <motion.div
       className="pointer-events-auto absolute inset-x-0 bottom-0 origin-bottom overflow-hidden rounded-field bg-neutral shadow-md"
-      style={{ zIndex: slot.zIndex, x: dragX }}
-      initial={
-        reducedMotion
-          ? { opacity: 0 }
-          : { opacity: 0, y: slot.y + ENTER_OFFSET_PX, scale: slot.scale }
-      }
-      animate={{
-        opacity: 1,
-        y: slot.y,
-        scale: slot.scale,
-        height: slot.height ?? "auto",
+      style={{
+        zIndex: slot.zIndex,
+        x: dragX,
+        y: place.y,
+        scale: place.scale,
       }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, height: slot.height ?? "auto" }}
       exit={{
         opacity: 0,
         scale: reducedMotion ? 1 : slot.scale - 0.06,
@@ -193,11 +192,7 @@ function ToastAlert({
       transition={reducedMotion ? { duration: 0 } : SPRING}
     >
       {/* A toast behind the front one hides its text until the stack opens */}
-      <motion.div
-        initial={false}
-        animate={{ opacity: slot.contentOpacity }}
-        transition={{ duration: reducedMotion ? 0 : 0.16 }}
-      >
+      <motion.div style={{ opacity: place.text }}>
         <motion.div
           ref={measureRef}
           className="alert flex min-h-11 w-full max-w-full touch-none select-none items-center gap-3 rounded-field border-0 bg-transparent py-2 pl-4 pr-4 text-callout text-neutral-content shadow-none md:w-[380px] md:pr-2"
@@ -294,18 +289,20 @@ export function ToastStack({
   const expanded = reducedMotion || opened;
   const { heights: measured, measure } = useElementHeights<ToastData["id"]>();
   const heightOf = (toast: ToastData) => measured.get(toast.id) ?? 0;
-  const { gestures, swipingId, stackY, stackFade } = useStackGestures(
-    newestFirst,
-    onDismiss,
-    ignoreNextTap,
-  );
-  // The toast being swiped away leaves the stack's layout, so the next one takes the front at once
-  const laidOut = newestFirst.filter((toast) => toast.id !== swipingId);
-  const heights = laidOut.map(heightOf);
-  const slotOf = (toast: ToastData): StackSlot =>
-    toast.id === swipingId
-      ? { ...stackSlot(0, [heightOf(toast)], false), zIndex: MAX_TOASTS + 1 }
-      : stackSlot(laidOut.indexOf(toast), heights, expanded);
+  const { gestures, swipingId, progress, stackY, stackFade, onExitComplete } =
+    useStackGestures(
+      newestFirst.map((toast) => toast.id),
+      onDismiss,
+      ignoreNextTap,
+      SPRING,
+    );
+  const heights = newestFirst.map(heightOf);
+  // Where the others go once the swiped toast is gone; they move there in step with the swipe
+  const remaining = newestFirst.filter((toast) => toast.id !== swipingId);
+  const promoteOf = (toast: ToastData): StackSlot | undefined =>
+    swipingId === null || toast.id === swipingId
+      ? undefined
+      : stackSlot(remaining.indexOf(toast), remaining.map(heightOf), expanded);
 
   return (
     <div
@@ -325,8 +322,8 @@ export function ToastStack({
         transition={reducedMotion ? { duration: 0 } : SPRING}
         {...stackProps}
       >
-        <AnimatePresence initial={false}>
-          {newestFirst.map((toast) => (
+        <AnimatePresence initial={false} onExitComplete={onExitComplete}>
+          {newestFirst.map((toast, index) => (
             <ToastAlert
               key={toast.id}
               toast={toast}
@@ -335,7 +332,9 @@ export function ToastStack({
               paused={held || opened}
               pause={pause}
               resume={resume}
-              slot={slotOf(toast)}
+              slot={stackSlot(index, heights, expanded)}
+              promote={promoteOf(toast)}
+              swipeProgress={progress}
               measureRef={measure(toast.id)}
               reducedMotion={reducedMotion}
               gestures={gestures}
@@ -345,55 +344,6 @@ export function ToastStack({
       </motion.div>
     </div>
   );
-}
-
-/**
- * Swipes that change the whole stack on a phone: which toast is being swiped away, and the pull down
- * that closes them all. The stack follows the finger down and fades; past SWIPE_ALL_PX it drops
- * away and every toast closes, short of it it springs back.
- */
-function useStackGestures(
-  newestFirst: readonly ToastData[],
-  onDismiss: (id: ToastData["id"]) => void,
-  swiped: () => void,
-) {
-  const [swiping, setSwiping] = useState<ToastData["id"] | null>(null);
-  const stackY = useMotionValue(0);
-  const stackFade = useTransform(stackY, [0, 160], [1, 0.25]);
-  const ids = useRef<ToastData["id"][]>([]);
-
-  // The ids a pull down closes; once the toasts are gone the stack is back in place for the next ones
-  useEffect(() => {
-    ids.current = newestFirst.map((toast) => toast.id);
-    if (newestFirst.length === 0) stackY.set(0);
-  });
-
-  const gestures = useMemo<StackGestures>(
-    () => ({
-      swipeStart: (id) => setSwiping(id),
-      swipeCancel: () => setSwiping(null),
-      moveDown: (dy) => stackY.set(dy),
-      releaseDown: (dy) => {
-        if (dy > SWIPE_ALL_PX) {
-          void animate(stackY, dy + 160, {
-            duration: 0.18,
-            ease: "easeIn",
-          }).then(() => ids.current.forEach((id) => onDismiss(id)));
-          return;
-        }
-        void animate(stackY, 0, SPRING);
-      },
-      swiped,
-    }),
-    [stackY, onDismiss, swiped],
-  );
-
-  // A swiped toast that has closed is no longer "being swiped"
-  const swipingId =
-    swiping !== null && newestFirst.some((toast) => toast.id === swiping)
-      ? swiping
-      : null;
-  return { gestures, swipingId, stackY, stackFade };
 }
 
 /**

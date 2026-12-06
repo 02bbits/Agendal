@@ -10,6 +10,11 @@ export const STACK_PEEK_PX = 14;
 export const STACK_GAP_PX = 10;
 /** How much smaller each toast behind is. */
 export const STACK_SCALE_STEP = 0.05;
+/**
+ * The front toast's layer. Each place keeps its layer however many toasts there are, so when one
+ * closes the others never drop to its layer and it never shows over the front one as it fades.
+ */
+export const STACK_FRONT_LAYER = 10;
 
 export interface StackSlot {
   y: number;
@@ -27,7 +32,7 @@ export function stackSlot(
   heights: readonly number[],
   expanded: boolean,
 ): StackSlot {
-  const zIndex = heights.length - index;
+  const zIndex = STACK_FRONT_LAYER - index;
   const own = heights[index] || undefined;
   if (expanded) {
     const above = heights
