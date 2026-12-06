@@ -6,8 +6,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { t } from "../copy";
 import { XIcon } from "./icons";
+import { stackHeight, stackSlot, type StackSlot } from "./toastStackLayout";
+import { useElementHeights } from "./useElementHeights";
+
+/** One spring for every move in the stack, so toasts land together. */
+const SPRING = {
+  type: "spring",
+  stiffness: 420,
+  damping: 34,
+  mass: 0.9,
+} as const;
+/** A new toast rises from this far below its place. */
+const ENTER_OFFSET_PX = 48;
 
 export const TOAST_DURATION_MS = 5000;
 
@@ -38,6 +51,11 @@ interface ToastAlertProps {
   paused: boolean;
   pause: () => void;
   resume: () => void;
+  /** Its place in the stack */
+  slot: StackSlot;
+  /** Ref that measures the toast's own height */
+  measureRef: (el: HTMLElement | null) => void;
+  reducedMotion: boolean;
 }
 
 function ToastAlert({
@@ -47,6 +65,9 @@ function ToastAlert({
   paused,
   pause,
   resume,
+  slot,
+  measureRef,
+  reducedMotion,
 }: ToastAlertProps) {
   const [dragOffset, setDragOffset] = useState(0);
   const dragOffsetRef = useRef(0);
@@ -154,59 +175,92 @@ function ToastAlert({
   };
 
   return (
-    <div
-      className="alert pointer-events-auto flex min-h-11 w-full max-w-full touch-pan-y select-none items-center gap-3 rounded-field border-0 bg-neutral py-2 pl-4 pr-4 text-callout text-neutral-content shadow-md md:w-[380px] md:pr-2 motion-safe:animate-slide-up md:motion-safe:animate-slide-in-left motion-reduce:animate-fade-quick"
-      style={{
-        transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
-        opacity: dragOffset
-          ? Math.max(0.2, 1 - Math.abs(dragOffset) / 200)
-          : undefined,
-        transition: dragOffset
-          ? "none"
-          : "transform 200ms ease-out, opacity 200ms ease-out",
+    // The card: moves, scales and takes the front toast's height while it is behind (toastStackLayout)
+    <motion.div
+      className="pointer-events-auto absolute inset-x-0 bottom-0 origin-bottom overflow-hidden rounded-field bg-neutral shadow-md"
+      style={{ zIndex: slot.zIndex }}
+      initial={
+        reducedMotion
+          ? { opacity: 0 }
+          : { opacity: 0, y: slot.y + ENTER_OFFSET_PX, scale: slot.scale }
+      }
+      animate={{
+        opacity: 1,
+        y: slot.y,
+        scale: slot.scale,
+        height: slot.height ?? "auto",
       }}
-      onMouseEnter={pause}
-      onMouseLeave={resume}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onFocus={pause}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          resume();
+      exit={{
+        opacity: 0,
+        scale: reducedMotion ? 1 : slot.scale - 0.06,
+        transition: { duration: reducedMotion ? 0.12 : 0.2 },
       }}
+      transition={reducedMotion ? { duration: 0 } : SPRING}
     >
-      {toast.icon && (
-        <span className="inline-flex shrink-0" aria-hidden="true">
-          {toast.icon}
-        </span>
-      )}
-      <span className="min-w-0 flex-1 truncate" title={toast.message}>
-        {toast.message}
-      </span>
-      {toast.actionLabel && toast.onAction && (
-        <button
-          type="button"
-          className="focus-ring min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-field border-0 bg-transparent px-3 text-callout font-semibold text-neutral-content"
-          onClick={runAction}
-        >
-          <span className="link-swipe">{toast.actionLabel}</span>
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label={t("common.close")}
-        className="focus-ring -ml-[13px] hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-neutral-content/70 transition-colors hover:text-neutral-content md:inline-flex"
-        onClick={() => onDismiss(toast.id)}
+      {/* A toast behind the front one hides its text until the stack opens */}
+      <motion.div
+        initial={false}
+        animate={{ opacity: slot.contentOpacity }}
+        transition={{ duration: reducedMotion ? 0 : 0.16 }}
       >
-        <XIcon size={18} aria-hidden="true" />
-      </button>
-    </div>
+        <div
+          ref={measureRef}
+          className="alert flex min-h-11 w-full max-w-full touch-pan-y select-none items-center gap-3 rounded-field border-0 bg-transparent py-2 pl-4 pr-4 text-callout text-neutral-content shadow-none md:w-[380px] md:pr-2"
+          style={{
+            transform: dragOffset ? `translateX(${dragOffset}px)` : undefined,
+            opacity: dragOffset
+              ? Math.max(0.2, 1 - Math.abs(dragOffset) / 200)
+              : undefined,
+            transition: dragOffset
+              ? "none"
+              : "transform 200ms ease-out, opacity 200ms ease-out",
+          }}
+          onMouseEnter={pause}
+          onMouseLeave={resume}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onFocus={pause}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              resume();
+          }}
+        >
+          {toast.icon && (
+            <span className="inline-flex shrink-0" aria-hidden="true">
+              {toast.icon}
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate" title={toast.message}>
+            {toast.message}
+          </span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="focus-ring min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-field border-0 bg-transparent px-3 text-callout font-semibold text-neutral-content"
+              onClick={runAction}
+            >
+              <span className="link-swipe">{toast.actionLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={t("common.close")}
+            className="focus-ring -ml-[13px] hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-neutral-content/70 transition-colors hover:text-neutral-content md:inline-flex"
+            onClick={() => onDismiss(toast.id)}
+          >
+            <XIcon size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -223,10 +277,12 @@ export interface ToastStackProps {
 }
 
 /**
- * Always-mounted live region with up to three toasts (#168): the newest on top, where it is seen
- * first, the oldest at the bottom. Each shows for 5 s; hover, focus or touch on any of them pauses
- * them all, and they start again when it leaves (UX-04, WCAG 2.2.1). Screen readers hear each new
- * toast once, not the whole stack again.
+ * Always-mounted live region with up to three toasts (#168), stacked: the newest in front, the older
+ * ones behind it, smaller, with their top edge showing. Hover or focus opens the stack into a list on
+ * a computer; on a phone a tap opens it and another closes it. Each shows for 5 s; hover, focus,
+ * touch or an open stack pauses them all, and they start again after (UX-04, WCAG 2.2.1). Screen
+ * readers hear each new toast once, not the whole stack again. With reduced motion the stack is
+ * always open and nothing slides.
  */
 export function ToastStack({
   toasts,
@@ -235,12 +291,17 @@ export function ToastStack({
   duration = TOAST_DURATION_MS,
 }: ToastStackProps) {
   const regionRef = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(false);
-  const pause = useCallback(() => setPaused(true), []);
+  const [held, setHeld] = useState(false);
+  const pause = useCallback(() => setHeld(true), []);
   const resume = useCallback(() => {
-    if (!regionRef.current?.contains(document.activeElement)) setPaused(false);
+    if (!regionRef.current?.contains(document.activeElement)) setHeld(false);
   }, []);
+  const reducedMotion = useReducedMotion() ?? false;
   const newestFirst = toasts.slice(-MAX_TOASTS).reverse();
+  const { opened, stackProps } = useStackOpening(newestFirst.length);
+  const expanded = reducedMotion || opened;
+  const { heights: measured, measure } = useElementHeights<ToastData["id"]>();
+  const heights = newestFirst.map((toast) => measured.get(toast.id) ?? 0);
 
   return (
     <div
@@ -250,19 +311,77 @@ export function ToastStack({
       aria-live={assertive ? "assertive" : "polite"}
       aria-atomic="false"
     >
-      {newestFirst.map((toast) => (
-        <ToastAlert
-          key={toast.id}
-          toast={toast}
-          duration={duration}
-          onDismiss={onDismiss}
-          paused={paused}
-          pause={pause}
-          resume={resume}
-        />
-      ))}
+      <motion.div
+        className="relative w-full md:w-[380px]"
+        data-expanded={expanded}
+        initial={false}
+        animate={{ height: stackHeight(heights, expanded) }}
+        transition={reducedMotion ? { duration: 0 } : SPRING}
+        {...stackProps}
+      >
+        <AnimatePresence initial={false}>
+          {newestFirst.map((toast, index) => (
+            <ToastAlert
+              key={toast.id}
+              toast={toast}
+              duration={duration}
+              onDismiss={onDismiss}
+              paused={held || opened}
+              pause={pause}
+              resume={resume}
+              slot={stackSlot(index, heights, expanded)}
+              measureRef={measure(toast.id)}
+              reducedMotion={reducedMotion}
+            />
+          ))}
+        </AnimatePresence>
+      </motion.div>
     </div>
   );
+}
+
+/**
+ * When the stack is open: while a mouse is over it or focus is in it, or after a tap on a phone until
+ * the next tap. A tap on Undo, Retry or Close is that button's, not the stack's. One toast is never
+ * "open", so the next toasts arrive stacked.
+ */
+function useStackOpening(count: number) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const [lastCount, setLastCount] = useState(count);
+  const lastPointer = useRef<string>("mouse");
+
+  // Down to one toast, a tap-opened stack closes, so the next toasts arrive stacked
+  if (count !== lastCount) {
+    setLastCount(count);
+    if (count <= 1) setTapped(false);
+  }
+
+  const stackProps = {
+    onPointerDown: (e: React.PointerEvent) => {
+      lastPointer.current = e.pointerType;
+    },
+    // A finger "enters" on touch too; only a mouse or pen hovers
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType !== "touch") setHovered(true);
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType !== "touch") setHovered(false);
+    },
+    onFocus: () => setFocused(true),
+    onBlur: (e: React.FocusEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+        setFocused(false);
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (lastPointer.current === "mouse") return;
+      if ((e.target as Element).closest?.("button")) return;
+      setTapped((open) => !open);
+    },
+  };
+
+  return { opened: count > 1 && (hovered || focused || tapped), stackProps };
 }
 
 /** One toast at a time: the stack with a single toast, for screens that keep their own. */
