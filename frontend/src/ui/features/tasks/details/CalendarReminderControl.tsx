@@ -9,6 +9,7 @@ import {
   SelectDropdown,
   type SelectOption,
 } from "../../../components/SelectDropdown";
+import { SwipeToDelete } from "../../../components/SwipeToDelete";
 import { t } from "../../../copy";
 import { cx } from "../../../components/cx";
 import type { TaskPatch } from "../../../domain/api";
@@ -188,8 +189,8 @@ function ReminderCard({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-box border border-separator/60 bg-fill/20 p-2.5 w-full">
-      <div className="grid grid-cols-[1fr_auto] items-center gap-2 w-full sm:flex sm:flex-nowrap">
+    <SwipeToDelete onDelete={card.onRemove}>
+      <div className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-box border border-separator/60 bg-fill/20 p-2.5 w-full sm:flex sm:flex-wrap sm:items-center">
         <div className="col-start-1 row-start-1 flex items-center gap-2 min-w-0 sm:contents">
           {/* Value Stepper */}
           <NumberStepper
@@ -231,7 +232,7 @@ function ReminderCard({
           value={card.anchor}
           disabled={card.anchorDisabled || !canChooseAnchor}
           onChange={handleAnchorChange}
-          className="col-start-1 row-start-2 w-full min-w-0 sm:flex-1 sm:min-w-[150px] sm:max-w-[200px]"
+          className="col-start-1 col-span-2 row-start-2 w-full min-w-0 sm:order-1 sm:flex-1 sm:min-w-[150px] sm:max-w-[200px]"
         />
 
         {/* Delete button */}
@@ -239,22 +240,22 @@ function ReminderCard({
           type="button"
           aria-label={t("task.remove_reminder")}
           onClick={card.onRemove}
-          className="col-start-2 row-start-1 row-span-2 self-center sm:ml-auto shrink-0 flex size-9 cursor-pointer items-center justify-center rounded-lg text-ink-secondary hover:bg-surface hover:text-ink transition-colors"
+          className="col-start-2 row-start-1 self-center sm:order-2 sm:ml-auto shrink-0 flex size-8 sm:size-9 cursor-pointer items-center justify-center rounded-full sm:rounded-lg bg-fill/60 sm:bg-transparent text-ink-secondary active:bg-error/15 active:text-error hover:bg-surface hover:text-ink transition-colors"
         >
           <XIcon size={16} />
         </button>
-      </div>
 
-      {card.preview && (
-        <div className="flex items-center gap-1.5 px-0.5 text-footnote text-ink-secondary">
-          <CornerDownRightIcon
-            size={14}
-            className="text-ink-tertiary shrink-0"
-          />
-          <span>{card.preview}</span>
-        </div>
-      )}
-    </div>
+        {card.preview && (
+          <div className="col-start-1 col-span-2 row-start-3 flex items-center gap-1.5 px-0.5 text-footnote text-ink-secondary sm:order-3 sm:basis-full sm:w-full">
+            <CornerDownRightIcon
+              size={14}
+              className="text-ink-tertiary shrink-0"
+            />
+            <span>{card.preview}</span>
+          </div>
+        )}
+      </div>
+    </SwipeToDelete>
   );
 }
 
