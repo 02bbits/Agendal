@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { t } from "../copy";
 import { cx } from "./cx";
 import { TrashIcon } from "./icons";

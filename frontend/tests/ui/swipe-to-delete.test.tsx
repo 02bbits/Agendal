@@ -13,7 +13,9 @@ describe("SwipeToDelete", () => {
 
     const surface = screen.getByText("Reminder card").parentElement!;
 
-    fireEvent.touchStart(surface, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchStart(surface, {
+      touches: [{ clientX: 200, clientY: 100 }],
+    });
     fireEvent.touchMove(surface, { touches: [{ clientX: 155, clientY: 102 }] });
     fireEvent.touchEnd(surface);
 
@@ -35,7 +37,9 @@ describe("SwipeToDelete", () => {
 
     const surface = screen.getByText("Reminder card").parentElement!;
 
-    fireEvent.touchStart(surface, { touches: [{ clientX: 240, clientY: 100 }] });
+    fireEvent.touchStart(surface, {
+      touches: [{ clientX: 240, clientY: 100 }],
+    });
     fireEvent.touchMove(surface, { touches: [{ clientX: 60, clientY: 100 }] });
     fireEvent.touchEnd(surface);
 
@@ -52,7 +56,9 @@ describe("SwipeToDelete", () => {
 
     const surface = screen.getByText("Reminder card").parentElement!;
 
-    fireEvent.touchStart(surface, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchStart(surface, {
+      touches: [{ clientX: 200, clientY: 100 }],
+    });
     fireEvent.touchMove(surface, { touches: [{ clientX: 180, clientY: 100 }] });
     fireEvent.touchEnd(surface);
 
@@ -103,7 +109,9 @@ describe("SwipeToDelete", () => {
 
     const surface = screen.getByText("Reminder card").parentElement!;
 
-    fireEvent.touchStart(surface, { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchStart(surface, {
+      touches: [{ clientX: 200, clientY: 100 }],
+    });
     fireEvent.touchMove(surface, { touches: [{ clientX: 195, clientY: 140 }] });
     fireEvent.touchMove(surface, { touches: [{ clientX: 100, clientY: 150 }] });
     fireEvent.touchEnd(surface);
