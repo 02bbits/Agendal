@@ -4,7 +4,7 @@ What changed in the docs, newest first. Each entry names the files and IDs touch
 
 ## 2026-12-06
 
-- **Toasts stack like cards.** [UX-04](01-product/ux-standards.md#ux-04): up to three toasts stack with the newest in front and the older ones behind it, smaller, top edge showing; hover or focus opens the stack into a list (newest at the bottom), a tap opens and closes it on a phone; a spring brings each toast in; with reduced motion the list stays open. A countdown bar shows each toast's time left and stops with the pause; a swipe on a phone moves the whole toast and flies it off past 70 px, with the next toast already in front and readable; a pull down past 60 px closes them all.
+- **Toasts stack like cards.** [UX-04](01-product/ux-standards.md#ux-04): up to three toasts stack with the newest in front and the older ones behind it, smaller, top edge showing; hover or focus opens the stack into a list (newest at the bottom), a tap opens and closes it on a phone; a spring brings each toast in; with reduced motion the list stays open. A countdown bar shows each toast's time left and stops with the pause; a swipe on a phone moves the whole toast and flies it off past 70 px, with the toasts behind moving up in step with the swipe; a pull down past 60 px closes them all and the stack stays down while they fade; a closing toast no longer flashes over the front one.
 
 ## 2026-11-27
 
