@@ -80,8 +80,10 @@ export function TaskDetails({
 
       <div
         className={cx(
-          "flex flex-1 flex-col gap-5",
-          isScreen ? "px-4 pt-4" : "overflow-y-auto px-4 py-4",
+          "flex flex-1 flex-col gap-5 min-h-0",
+          isScreen
+            ? "px-4 py-4"
+            : "overflow-y-auto overscroll-contain px-4 py-4",
         )}
       >
         <NotesField
@@ -119,7 +121,16 @@ export function TaskDetails({
           createdBy={task.created_by}
           sourceNote={sourceNote}
         />
+      </div>
 
+      <div
+        className={cx(
+          "shrink-0 border-t border-separator/60 px-4 py-3",
+          isScreen
+            ? "sticky bottom-0 z-10 bg-paper pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+            : "bg-surface",
+        )}
+      >
         <DetailsActions
           canClear={Boolean(task.start_date || task.due_date)}
           onClear={() =>

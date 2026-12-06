@@ -186,7 +186,7 @@ export function TaskPanel({
             aria-label={t("task.heading")}
             tabIndex={-1}
             onKeyDown={handleKeyDown}
-            className="pointer-events-auto flex flex-col w-full max-w-[760px] max-h-[85vh] rounded-2xl border border-separator/60 bg-surface shadow-2xl overflow-y-auto overscroll-contain outline-none motion-safe:animate-scale-in"
+            className="pointer-events-auto flex flex-col w-full max-w-[760px] h-[min(700px,85vh)] rounded-2xl border border-separator/60 bg-surface shadow-2xl overflow-hidden outline-none motion-safe:animate-scale-in"
           >
             {content}
           </div>
@@ -215,7 +215,7 @@ export function TaskPanel({
         onKeyDown={handleKeyDown}
         // A modal panel hosts its popovers; a transform would make their fixed position relative to it
         className={cx(
-          "fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l border-separator bg-surface pr-[env(safe-area-inset-right,0px)] overflow-y-auto overscroll-contain outline-none motion-safe:animate-panel-in shadow-2xl",
+          "fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l border-separator bg-surface pr-[env(safe-area-inset-right,0px)] overflow-hidden outline-none motion-safe:animate-panel-in shadow-2xl",
           !modal && "will-change-transform",
         )}
       >
